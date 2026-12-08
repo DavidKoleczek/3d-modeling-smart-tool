@@ -2,9 +2,7 @@
 
 <p align="center">Describe a 3D model. Watch it get built. Point at what to change.</p>
 
-<p align="center">
-  <img src="docs/screenshots/tour.svg" alt="A tour of the app: a model being built, the 3D viewer, renders beside the activity, and a new model" width="800">
-</p>
+https://github.com/user-attachments/assets/f14b810a-2bac-4d3e-ab58-33be142ec987
 
 3D Modeling is a [Smart Tool](https://github.com/microsoft/amplifier-smart-tools) that creates and edits 3D models.
 Drive it from an agent like Codex or Claude Code and steer and monitor the work from the app.
