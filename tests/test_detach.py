@@ -73,6 +73,21 @@ async def test_a_detached_run_goes_on_in_its_own_process_and_its_handle_follows_
     assert (run.directory / "runs" / run.run_id / PROCESS_LOG).is_file()
 
 
+@pytest.mark.real_timeout
+async def test_a_detached_run_keeps_the_timeout_the_caller_set(detached: Callable[[str], None]) -> None:
+    detached("works_forever")
+
+    run = await lib.create_3d_model("A bear", name="bear", timeout_seconds=1, detach=True)
+    try:
+        result = await asyncio.wait_for(run.result(), DETACHED_TIMEOUT_SECONDS)
+    finally:
+        if record_of(run.directory).runs[-1].status == "running":
+            await run.cancel()
+
+    assert result.status == "timed-out"
+    assert result.session_id == SESSION
+
+
 async def test_a_detached_run_given_a_workspace_runs_its_agent_there_and_not_where_it_was_started(
     detached: Callable[[str], None], working_directory: Path
 ) -> None:

@@ -1,7 +1,7 @@
 ---
 smart_tool_format: 1
 name: modeling-3d
-version: 0.6.0
+version: 0.7.0
 description: >-
   Creates and edits 3D models from a description of what to build
 use_cases:
@@ -80,8 +80,8 @@ Verify with `modeling-3d manifest`, which needs no credentials. To upgrade, run
 
 ## Prerequisites
 
-Deterministic capabilities need only `uv`. Model-backed capabilities run through an agent
-provider, the first installed of `claude` and `codex`:
+Deterministic capabilities need only `uv`. Model-backed capabilities default to `codex` when
+installed, otherwise `claude`. Continuing a session uses its own agent provider.
 
 - `claude`: the [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python), with the
   user's Claude Code settings. Needs `ANTHROPIC_API_KEY`, or Amazon Bedrock, Claude Platform on AWS,

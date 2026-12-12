@@ -85,7 +85,7 @@ class DetachedRequest(BaseModel):
     agent_provider: AgentProvider | None
     model: str | None
     reasoning_effort: ReasoningEffort
-    timeout_seconds: int
+    timeout_seconds: int | None
     origin: str | None
 
 
@@ -101,7 +101,7 @@ async def create_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -136,7 +136,7 @@ async def rig_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -171,7 +171,7 @@ async def color_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -206,7 +206,7 @@ async def detail_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -245,12 +245,16 @@ async def start_run(
     agent_provider: AgentProvider | None,
     model: str | None,
     reasoning_effort: ReasoningEffort,
-    timeout_seconds: int,
+    timeout_seconds: int | None,
     origin: str | None,
     detach: bool,
     intelligence: Intelligence | None,
 ) -> ModelRun:
     """Start a run on the model named `name` in `mode`, and return its handle once the agent runs."""
+    if timeout_seconds is not None and (type(timeout_seconds) is not int or timeout_seconds < 1):
+        raise Modeling3dError(
+            f"timeout_seconds is {timeout_seconds!r}. Pass a positive whole number of seconds or None for no time limit."
+        )
     require_reasoning_effort(reasoning_effort)
     require_budgets(max_triangles, max_draw_calls, screen_size)
     # Resolved here, so a detached run's process works in the same workspace whatever directory it starts in.
@@ -395,7 +399,7 @@ async def start_run(
         workspace=HostWorkspace(path=workspace),
         writable=True,
         reasoning_effort=reasoning_effort,
-        timeout_seconds=timeout_seconds + AGENT_TIMEOUT_GRACE_SECONDS,
+        timeout_seconds=None if timeout_seconds is None else timeout_seconds + AGENT_TIMEOUT_GRACE_SECONDS,
         resume=resumed.session_id if resumed is not None else None,
         session_directory=target / "sessions",
         skill_directories=[skills],

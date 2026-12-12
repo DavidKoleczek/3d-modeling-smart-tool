@@ -124,21 +124,20 @@ class CodexRun:
         # The runtime's client is opened and closed in one task, since closing it ends what its turns started.
         stopping = asyncio.create_task(self._stopping.wait())
         reading: asyncio.Task[AgentResult] | None = None
+        deadline = asyncio.timeout(self._request.timeout_seconds)
         try:
-            async with asyncio.timeout(self._request.timeout_seconds):
+            async with deadline:
                 await self._start()
                 self._began.set()
                 reading = asyncio.create_task(self._read())
                 await asyncio.wait([reading, stopping], return_when=asyncio.FIRST_COMPLETED)
             cancelled = AgentResult(cancelled=True, session_id=self._session_id)
             result = reading.result() if reading.done() else cancelled
-        except TimeoutError:
-            result = AgentResult(
-                error=f"The agent did not finish within {self._request.timeout_seconds} seconds.",
-                session_id=self._session_id,
-            )
         except Exception as error:  # an SDK or runtime failure is the caller's data, not a crash
-            result = AgentResult(error=f"{type(error).__name__}: {error}", session_id=self._session_id)
+            message = f"{type(error).__name__}: {error}"
+            if deadline.expired():
+                message = f"The agent did not finish within {self._request.timeout_seconds} seconds."
+            result = AgentResult(error=message, session_id=self._session_id)
         finally:
             stopping.cancel()
             if reading is not None:

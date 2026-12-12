@@ -127,7 +127,7 @@ class InProcessRun:
         record: ModelRecord,
         agent: AgentRun,
         intelligence: Intelligence,
-        timeout_seconds: int,
+        timeout_seconds: int | None,
         next_command: str,
         checking: Checking,
     ) -> None:
@@ -220,19 +220,20 @@ class InProcessRun:
 
     async def _drive(self) -> ModelResult:
         watcher = asyncio.create_task(self._watch())
-        timed_out = False
+        deadline = asyncio.timeout(self._timeout_seconds)
         try:
             try:
-                async with asyncio.timeout(self._timeout_seconds):
+                async with deadline:
                     async for event in self._agent.events():
                         self._forward(event)
             except TimeoutError:
-                timed_out = True
+                if not deadline.expired():
+                    raise
                 await self._agent.cancel()
             outcome = await self._agent.result()
             if self._cancelling is not None:
                 await self._cancelling
-            if not timed_out and not outcome.cancelled and outcome.error is None:
+            if not deadline.expired() and not outcome.cancelled and outcome.error is None:
                 await self._check_for_later()
         finally:
             watcher.cancel()
@@ -240,7 +241,7 @@ class InProcessRun:
             self._appended.set()
         status: ModelRunStatus
         error: str | None = None
-        if timed_out:
+        if deadline.expired():
             status = "timed-out"
             error = (
                 f"The run did not finish within {self._timeout_seconds} seconds and was stopped. Go on where it "

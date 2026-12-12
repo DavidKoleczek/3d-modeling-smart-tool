@@ -128,8 +128,9 @@ class ClaudeRun:
         # The client keeps a task group open from connect to disconnect, so both happen here, in one task.
         stopping = asyncio.create_task(self._stopping.wait())
         reading: asyncio.Task[AgentResult] | None = None
+        deadline = asyncio.timeout(self._request.timeout_seconds)
         try:
-            async with asyncio.timeout(self._request.timeout_seconds):
+            async with deadline:
                 await self._client.connect()
                 await self._send(self._request.prompt, self._request.images)
                 self._began.set()
@@ -137,13 +138,11 @@ class ClaudeRun:
                 await asyncio.wait([reading, stopping], return_when=asyncio.FIRST_COMPLETED)
             cancelled = AgentResult(cancelled=True, session_id=self._session_id)
             result = reading.result() if reading.done() else cancelled
-        except TimeoutError:
-            result = AgentResult(
-                error=f"The agent did not finish within {self._request.timeout_seconds} seconds.",
-                session_id=self._session_id,
-            )
         except Exception as error:  # an SDK or runtime failure is the caller's data, not a crash
-            result = AgentResult(error=f"{type(error).__name__}: {error}", session_id=self._session_id)
+            message = f"{type(error).__name__}: {error}"
+            if deadline.expired():
+                message = f"The agent did not finish within {self._request.timeout_seconds} seconds."
+            result = AgentResult(error=message, session_id=self._session_id)
         finally:
             stopping.cancel()
             if reading is not None:
@@ -367,10 +366,10 @@ def git_bash() -> Path | None:
 
 def options(request: AgentRequest) -> ClaudeAgentOptions:
     effort = request.reasoning_effort
-    if effort == "ultra":
+    if effort in ("ultra", "persistent"):
         raise Modeling3dError(
-            "Claude models take no 'ultra' reasoning effort; their highest is 'max'. Pass --reasoning-effort max "
-            "(reasoning_effort='max'), or pick a codex model, which takes 'ultra'.",
+            f"Claude models do not take {effort!r} reasoning effort. Pass --reasoning-effort max "
+            f"(reasoning_effort='max'), or pick a codex model that takes {effort!r}.",
             "bad-reasoning-effort",
         )
     tools: list[str]

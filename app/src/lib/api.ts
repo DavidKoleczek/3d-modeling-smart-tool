@@ -1,5 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/client";
 
+import type { Appearance } from "@/lib/appearance";
 import { AppError, type FailureReason } from "@/lib/errors";
 import { app } from "@/lib/host";
 import { gotNoAnswer } from "@/lib/restart";
@@ -90,7 +91,7 @@ export type ModelMode = "shape" | "rig" | "color" | "detail";
 
 /** `ReasoningEffort` in schemas.py. */
 export type ReasoningEffort =
-  "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+  "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent";
 
 /** The fields of `ModelRunRecord` in schemas.py that the view reads. */
 export type ModelRun = {
@@ -302,6 +303,7 @@ export type AppSettings = {
   dimensions: boolean;
   rig: boolean;
   surface: boolean;
+  appearances: Record<string, Appearance>;
   wide: AppLayout;
   medium: AppLayout;
 };

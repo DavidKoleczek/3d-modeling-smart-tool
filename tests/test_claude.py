@@ -347,7 +347,7 @@ async def test_a_stopped_run_is_interrupted_at_once_and_keeps_the_session(
 ) -> None:
     fake = world(never_answers)
 
-    run = await ClaudeIntelligence().start(request(timeout_seconds=600 if stop == "cancel" else 1))
+    run = await ClaudeIntelligence().start(request(timeout_seconds=None if stop == "cancel" else 1))
     if stop == "cancel":
         await asyncio.wait_for(run.cancel(), TIMEOUT_SECONDS)
     result = await run.result()
@@ -384,13 +384,14 @@ async def test_a_run_that_ended_in_error_carries_why_and_the_session(
     assert outcome.session_id == SESSION
 
 
-async def test_a_runtime_failure_is_the_result_not_a_crash(world: Callable[..., FakeWorld]) -> None:
-    fake = world(connect_error=CLIConnectionError("Claude Code exited."))
+@pytest.mark.parametrize("error", [CLIConnectionError("Claude Code exited."), TimeoutError("Connection timed out.")])
+async def test_a_runtime_failure_is_the_result_not_a_crash(world: Callable[..., FakeWorld], error: Exception) -> None:
+    fake = world(connect_error=error)
 
-    run = await ClaudeIntelligence().start(request(resume="earlier-session"))
+    run = await ClaudeIntelligence().start(request(resume="earlier-session", timeout_seconds=None))
     result = await run.result()
 
-    assert result.error == "CLIConnectionError: Claude Code exited."
+    assert result.error == f"{type(error).__name__}: {error}"
     assert result.session_id == "earlier-session"
     assert fake.disconnected == 1
     assert [event.type for event in await collect(run.events())] == ["terminal"]

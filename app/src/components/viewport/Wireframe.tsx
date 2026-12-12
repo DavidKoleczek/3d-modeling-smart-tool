@@ -29,12 +29,14 @@ function follow(meshes: [LineSegments, Mesh][]) {
 export function Wireframe({
   scene,
   color,
+  opacity = 1,
 }: {
   scene: Object3D;
   color: string;
+  opacity?: number;
 }) {
   const edges = useMemo(() => {
-    const material = new LineBasicMaterial({ color });
+    const material = new LineBasicMaterial({ color, transparent: true });
     const group = new Group();
     const meshes: [LineSegments, Mesh][] = [];
     scene.traverse((object) => {
@@ -52,6 +54,9 @@ export function Wireframe({
   }, [scene, color]);
 
   useFrame(() => follow(edges.meshes));
+  useEffect(() => {
+    edges.material.setValues({ opacity });
+  }, [edges, opacity]);
 
   useEffect(
     () => () => {

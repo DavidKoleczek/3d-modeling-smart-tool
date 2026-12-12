@@ -219,7 +219,7 @@ def create_3d_model(
     ] = None,
     model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
     reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int, typer.Option("--timeout-seconds", min=1)] = 3600,
+    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
     detach: Annotated[
         bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
     ] = False,
@@ -288,7 +288,7 @@ def rig_3d_model(
     ] = None,
     model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
     reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int, typer.Option("--timeout-seconds", min=1)] = 3600,
+    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
     detach: Annotated[
         bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
     ] = False,
@@ -356,7 +356,7 @@ def color_3d_model(
     ] = None,
     model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
     reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int, typer.Option("--timeout-seconds", min=1)] = 3600,
+    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
     detach: Annotated[
         bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
     ] = False,
@@ -426,7 +426,7 @@ def detail_3d_model(
     ] = None,
     model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
     reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int, typer.Option("--timeout-seconds", min=1)] = 3600,
+    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
     detach: Annotated[
         bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
     ] = False,

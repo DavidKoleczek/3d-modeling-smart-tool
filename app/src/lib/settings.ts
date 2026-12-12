@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { readAppSettings, saveAppSettings, type AppSettings } from "@/lib/api";
+import { customized, PRESETS, type Appearance } from "@/lib/appearance";
 import { describe } from "@/lib/errors";
 import { setThemePreference } from "@/lib/theme";
 
@@ -14,6 +15,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dimensions: false,
   rig: false,
   surface: false,
+  appearances: {},
   wide: {
     models: { size: null, open: true },
     activity: { size: null, open: true },
@@ -51,7 +53,7 @@ export async function loadSettings(): Promise<void> {
   try {
     const settings = await readAppSettings();
     if (!unsaved && saving === 0) {
-      set({ ...state, settings });
+      set({ ...state, settings: { ...DEFAULT_SETTINGS, ...settings } });
     }
   } catch {
     // The defaults stand in until the next read, when the app gets focus again.
@@ -79,6 +81,27 @@ export function updateSettings(change: (current: AppSettings) => AppSettings) {
   unsaved = true;
   clearTimeout(timer);
   timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+}
+
+/** A rename or rebuild keeps the model's id. A new model, even of the same name, gets its own. */
+export function appearanceFor(
+  settings: AppSettings,
+  modelId: string,
+): Appearance {
+  return settings.appearances[modelId] ?? PRESETS.Auto;
+}
+
+export function adjustAppearance(modelId: string, change: Partial<Appearance>) {
+  updateSettings((current) => {
+    const appearances = { ...current.appearances };
+    const view = { ...appearanceFor(current, modelId), ...change };
+    if (view.preset === "Auto" && !customized(view)) {
+      delete appearances[modelId];
+    } else {
+      appearances[modelId] = view;
+    }
+    return { ...current, appearances };
+  });
 }
 
 /** Put every pane back to its default size, open. */

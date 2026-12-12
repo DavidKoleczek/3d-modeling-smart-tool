@@ -41,7 +41,7 @@ export function SurfacePanel({
   look: Look;
   onLook: (look: Look) => void;
   flat: boolean;
-  onFlat: (flat: boolean) => void;
+  onFlat?: (flat: boolean) => void;
   /** The role under the pointer on the model. */
   pointed: number | null;
   onSend: (text: string) => void;
@@ -58,7 +58,7 @@ export function SurfacePanel({
           <Icon name="surface" />
           Surface
           <span className="flex-1" />
-          {palette && (
+          {palette && onFlat && (
             <Switch
               checked={flat}
               onChange={onFlat}

@@ -73,7 +73,7 @@ async def test_a_new_model_is_built_and_recorded_in_its_own_directory(working_di
     assert request.resume is None
     assert request.model == DEFAULT_INTELLIGENCE_MODELS["claude"]
     assert request.reasoning_effort == DEFAULT_REASONING_EFFORT
-    assert request.timeout_seconds == 3600 + create.AGENT_TIMEOUT_GRACE_SECONDS
+    assert request.timeout_seconds is None
     assert "A low poly bear" in request.prompt
     assert BPY_REQUIREMENT in request.prompt
     assert str(directory) in request.prompt
@@ -165,9 +165,16 @@ async def test_a_workspace_that_is_not_a_folder_is_refused_naming_it_and_nothing
             ", ".join(PROVIDER_REASONING_EFFORTS["claude"]),
             "bad-reasoning-effort",
         ),
+        (
+            {"name": "fox", "agent_provider": "codex", "model": "gpt-6.2-astra", "reasoning_effort": "persistent"},
+            "'persistent' is not a reasoning effort gpt-6.2-astra takes",
+            "bad-reasoning-effort",
+        ),
         ({"name": "bear", "resume_session": "gone"}, "has no session 'gone'. Its sessions", "no-such-session"),
         ({"name": "fox", "resume_session": "gone"}, "Model fox has no session 'gone'", "no-such-session"),
         ({"name": "fox", "max_triangles": 0}, "max_triangles is 0, and a budget is 1 or more", "bad-budget"),
+        ({"name": "fox", "timeout_seconds": 0}, "positive whole number of seconds", None),
+        ({"name": "fox", "timeout_seconds": -1, "detach": True}, "positive whole number of seconds", None),
         ({"name": "fox", "screen_size": (240, 40)}, "Give the smallest and then the largest", "bad-budget"),
         ({"name": "fox", "detach": True}, "cannot reach", None),
     ],
@@ -538,6 +545,22 @@ async def test_steering_or_cancelling_a_model_nothing_works_on_names_what_to_do_
     assert cancelling.value.reason == "not-running"
     assert missing.value.reason == "no-such-model"
     assert "bear" in str(missing.value)
+
+
+def test_the_cli_limits_only_runs_given_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    intelligence = FakeIntelligence(builds)
+    monkeypatch.setattr(interface, "resolve_intelligence", lambda *arguments: intelligence)
+    command = ["create-3d-model", "A bear", "--name", "bear"]
+
+    unlimited = runner.invoke(app, command)
+    limited = runner.invoke(app, [*command, "--timeout-seconds", "120"])
+    invalid = runner.invoke(app, [*command, "--timeout-seconds", "0"])
+
+    assert (unlimited.exit_code, limited.exit_code, invalid.exit_code) == (0, 0, 2)
+    assert [run.request.timeout_seconds for run in intelligence.runs] == [
+        None,
+        120 + create.AGENT_TIMEOUT_GRACE_SECONDS,
+    ]
 
 
 def test_the_cli_prints_each_event_as_a_json_line_and_exits_0_only_when_done(

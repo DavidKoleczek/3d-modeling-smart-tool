@@ -38,7 +38,7 @@ class AgentRequest(BaseModel):
     )
     writable: bool = Field(default=False, description="Whether the agent may create and modify files in the workspace")
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT
-    timeout_seconds: int = Field(gt=0)
+    timeout_seconds: int | None = Field(default=None, gt=0)
     resume: str | None = Field(
         default=None,
         description="The session_id of an earlier result to continue in, so the agent keeps what it learned; None starts fresh",

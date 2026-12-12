@@ -28,7 +28,7 @@ import { cn, submitsOnEnter } from "@/lib/utils";
 /** Asks the dialog to open, starting from `model` when one is named. */
 export type NewModelRequest = { id: number; model?: string };
 
-/** The budgets as typed, each empty for none. */
+/** The budgets as typed, each empty to keep the value shown. */
 type TypedBudgets = {
   triangles: string;
   drawCalls: string;
@@ -41,7 +41,12 @@ type Budgets = Pick<
   "max_triangles" | "max_draw_calls" | "screen_size"
 >;
 
-const NO_BUDGETS: TypedBudgets = {
+const NEW_MODEL_BUDGETS: Required<Budgets> = {
+  max_triangles: null,
+  max_draw_calls: 1,
+  screen_size: null,
+};
+const EMPTY_FIELDS: TypedBudgets = {
   triangles: "",
   drawCalls: "",
   smallest: "",
@@ -97,14 +102,6 @@ function checkBudgets(typed: TypedBudgets): Budgets | string {
   };
 }
 
-/** What an empty budget field stands for: the default for a new model, and the model's own budget for a change. */
-function keptBudget(changing: boolean, budget: number | null | undefined) {
-  if (!changing) {
-    return "default";
-  }
-  return budget == null ? "none" : String(budget);
-}
-
 /**
  * Starts a new model over the workspace, so a model being built stays in view behind it: what to build, its name, the
  * AI model, and the files, folders, and models to work from. It starts from the last prompt a model was created from
@@ -130,7 +127,7 @@ export function NewModelDialog({
   // Null until the person writes or picks one, while the box holds the last prompt.
   const [typedPrompt, setPrompt] = useState<string | null>(null);
   const [typedName, setTypedName] = useState<string | null>(null);
-  const [typedBudgets, setTypedBudgets] = useState(NO_BUDGETS);
+  const [typedBudgets, setTypedBudgets] = useState(EMPTY_FIELDS);
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,9 +169,7 @@ export function NewModelDialog({
   const badBudgets = typeof budgets === "string";
   // Kept open while a budget is wrong, so what is wrong stays in view.
   const showAdvanced = advanced || badBudgets;
-  // A budget left empty keeps the one the model has, so those are what the empty fields show.
-  const kept = taken?.last_run;
-  const changing = Boolean(kept);
+  const defaults = taken?.last_run ?? NEW_MODEL_BUDGETS;
   const typeBudget =
     (field: keyof TypedBudgets) => (event: ChangeEvent<HTMLInputElement>) =>
       setTypedBudgets({ ...typedBudgets, [field]: event.target.value });
@@ -199,6 +194,7 @@ export function NewModelDialog({
       await createModel({
         prompt: prompt.trim(),
         name,
+        ...(taken?.last_run ? {} : NEW_MODEL_BUDGETS),
         ...budgets,
         ...(await references.ready()),
         ...intelligence.choice,
@@ -209,7 +205,7 @@ export function NewModelDialog({
       void refreshLibrary();
       setPrompt(null);
       setTypedName(null);
-      setTypedBudgets(NO_BUDGETS);
+      setTypedBudgets(EMPTY_FIELDS);
       references.clear();
     } catch (cause) {
       setError(describe(cause));
@@ -375,9 +371,8 @@ export function NewModelDialog({
                             value={typedBudgets.triangles}
                             onChange={typeBudget("triangles")}
                             inputMode="numeric"
-                            placeholder={keptBudget(
-                              changing,
-                              kept?.max_triangles,
+                            placeholder={String(
+                              defaults.max_triangles ?? "none",
                             )}
                             aria-invalid={badBudgets}
                             className="mono-value"
@@ -395,9 +390,8 @@ export function NewModelDialog({
                             value={typedBudgets.drawCalls}
                             onChange={typeBudget("drawCalls")}
                             inputMode="numeric"
-                            placeholder={keptBudget(
-                              changing,
-                              kept?.max_draw_calls,
+                            placeholder={String(
+                              defaults.max_draw_calls ?? "none",
                             )}
                             aria-invalid={badBudgets}
                             className="mono-value"
@@ -416,9 +410,8 @@ export function NewModelDialog({
                               value={typedBudgets.smallest}
                               onChange={typeBudget("smallest")}
                               inputMode="numeric"
-                              placeholder={keptBudget(
-                                changing,
-                                kept?.screen_size?.[0],
+                              placeholder={String(
+                                defaults.screen_size?.[0] ?? "none",
                               )}
                               aria-label="Smallest on screen"
                               aria-invalid={badBudgets}
@@ -431,9 +424,8 @@ export function NewModelDialog({
                               value={typedBudgets.largest}
                               onChange={typeBudget("largest")}
                               inputMode="numeric"
-                              placeholder={keptBudget(
-                                changing,
-                                kept?.screen_size?.[1],
+                              placeholder={String(
+                                defaults.screen_size?.[1] ?? "none",
                               )}
                               aria-label="Largest on screen"
                               aria-invalid={badBudgets}
@@ -446,10 +438,8 @@ export function NewModelDialog({
                         <Help error>{budgets}</Help>
                       ) : (
                         <Help>
-                          {changing
-                            ? `Empty keeps ${taken?.name}'s budget.`
-                            : "Empty uses the default."}{" "}
-                          Type none for no budget.
+                          Leave a field empty to keep the value shown. Type none
+                          for no budget.
                         </Help>
                       )}
                     </fieldset>

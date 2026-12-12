@@ -39,7 +39,9 @@ export function ModelFields({ intelligence }: { intelligence: Intelligence }) {
           group: providerLabel(model.agent_provider),
         }))}
       />
+      {/* A reused Select restores its initial value when the new model drops the selected effort. */}
       <Select
+        key={choice.model}
         label="Reasoning effort"
         value={choice.reasoning_effort}
         onChange={(effort: ReasoningEffort) =>

@@ -38,7 +38,7 @@ Setting `AgentRequest.resume` to an earlier `session_id` continues that session 
 - `claude`: `ClaudeIntelligence`, built on the [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) and run with the user's Claude Code settings and any of its other supported modes of [authentication](https://code.claude.com/docs/en/agent-sdk/quickstart). Steering is `queued`. It gets only the file and shell tools a run needs, so not Claude Code's tool for asking the user questions. The shell is Bash, which Claude Code runs through Git Bash on Windows; on Windows without Git Bash, found where Claude Code looks for it, the agent gets Claude Code's PowerShell tool in its place. Skills come as a local plugin named `modeling-3d`, with the `Skill` tool added and Claude Code's user, project, and local settings loaded. Sessions are kept where Claude Code keeps them; a plain completion runs in the platform's per-user state directory, in `modeling-3d/claude`.
 - `codex`: `CodexIntelligence`, built on the [OpenAI Codex SDK](https://github.com/openai/codex/tree/main/sdk/python) and run with the user's Codex sign-in and configuration. Steering is `mid-turn`. A writable workspace runs without a sandbox and without approval prompts, as the agent runs tools such as Blender that write elsewhere. Its tool for asking the user questions is turned off. Skills come through the runtime's `skills/extraRoots/set`, which lasts as long as the run's own runtime, so nothing is written into the workspace. Sessions are kept where Codex keeps them, and copied into `session_directory` after each turn; a plain completion runs read-only in the platform's per-user state directory, in `modeling-3d/codex`.
 
-Without an agent provider named, a run uses its mode's in `MODE_AGENT_PROVIDERS`, `codex` to shape and rig and `claude` to color and detail, or the first installed in that order when that one is not; one named that is not installed raises `Modeling3dError` with the command that installs it.
+All four modes in `MODE_AGENT_PROVIDERS` default to `codex` with `gpt-6.3-astra` at `xhigh` reasoning effort. A fresh session falls back to `claude` when only that provider is installed. A continued session keeps its agent provider. Naming a provider that is not installed raises `Modeling3dError` with the command that installs it.
 `select_intelligence(intelligence, agent_provider, model, DEFAULT_INTELLIGENCE_MODELS)` is what a capability calls: an injected `intelligence` wins, and `model` falls back to the agent provider's entry in `DEFAULT_INTELLIGENCE_MODELS`.
 `interface.agent_signed_in_with(agent_provider)` is what `preflight` asks of either shipped implementation's runtime: how it is signed in, or a `Modeling3dError` naming what to configure.
 
@@ -66,7 +66,7 @@ async def create_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = "xhigh",
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -95,9 +95,8 @@ async def create_3d_model(
   If you do not give an agent provider, the tool uses `codex`, or the first one that is installed when it is not.
   When the agent continues a session, the tool uses the agent provider of that session, and another one raises `Modeling3dError`. Another model of the same agent provider can continue it.
 - `model`: The AI model that the agent uses. If you do not give a model, the tool uses the default for the agent provider, from `DEFAULT_INTELLIGENCE_MODELS`.
-- `reasoning_effort`: How much the AI model thinks before it acts: `low`, `medium`, `high`, `xhigh`, or `max`, and also `ultra` on `codex` models. The default is `xhigh`. `list_intelligence_models` gives the efforts each model takes; one the model does not take raises `Modeling3dError`.
-- `timeout_seconds`: The maximum time for the run, in seconds. After this time, the tool stops the run.
-  You can continue the session of a stopped run later. The default is 3600, one hour.
+- `reasoning_effort`: How much the AI model thinks before it acts. Choose `low`, `medium`, `high`, `xhigh` (the default), or `max`. The listed `codex` models also take `ultra`, and `gpt-6.3-astra` takes `persistent` for long tasks. `list_intelligence_models` gives the efforts each model takes. One the model does not take raises `Modeling3dError`.
+- `timeout_seconds`: The default, `None`, gives the run no time limit. Pass a positive whole number of seconds to stop it after that long. You can resume the session later.
 - `origin`: A label that tells who sent the request. The tool keeps the label with the run. The activity of the model shows the label with the request.
   The app uses `app`. A Claude Code session uses `claude-code:<session id>`. Other callers can use their own label.
 - `detach`: If `True`, the run occurs in a separate process. That process continues when the caller stops.
@@ -150,7 +149,7 @@ async def rig_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = "xhigh",
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -181,7 +180,7 @@ async def color_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = "xhigh",
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -212,7 +211,7 @@ async def detail_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = "xhigh",
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -370,7 +369,9 @@ With no workspace, it asks for one first: the workspaces opened in the app, newe
 It shows the models in the server's workspace: it polls `list_3d_models`, opens on `last_viewed`, and renders the model in view in 3D, reading its GLB again whenever `built` changes. Picking a model calls `view_3d_model`. It switches models on its own only when `last_viewed` changes to one it did not pick, so `view_3d_model` from anywhere brings a model up. A run starting or working on a model never takes the view to it, apart from the person creating a model in the view, which picks it. It follows the model in view, and what the person has started for it, by its `id`, so a rename from anywhere keeps them.
 It can also show the renders the agent made, in a strip with the one picked large below; the model's latest check, read again whenever `checked` changes, by group, with each check's renders, whether `model.glb` changed since, and a button that checks it again; and the model's size and makeup, computed from the loaded GLB for display only.
 Its rig view marks each marker and the pivot of each part that slides or turns, draws the path of each slide and the axis of each turn, and poses the model: a slider for each slide, hinge, and spin over its range, a switch for each part that can be hidden, and a pick of the part each swap group shows. A part a bone moves is hidden by shrinking its bone, since hiding a bone leaves the mesh skinned to it drawn.
-A detail texture the model's materials declare shades it as a renderer would, its base color times twice the detail, whichever view is on.
+Appearance changes the live view and the stills marked up from it. Auto shows clay where the GLB leaves the material out and keeps the model's own materials elsewhere. Clay and Technical show the shape without painted detail, Technical with its creases drawn in. Studio and Dramatic change the lighting, Flat shows colors unlit, and Classic uses the original room lighting. The person can adjust the lights, occlusion, material, edges, background, floor shadow, and grid, or reset the preset. The app keeps the last preset and its adjustments by model id in `app-settings.json`, so a rename or rebuild keeps them. Each new model starts in Auto.
+A detail texture the model's materials declare shades their base color by twice the detail. Surface shows the model's own materials while inspecting its colors and detail.
+The app asks for one draw call and no triangle or screen size budget for a new model unless the person changes them under Advanced. For a change, empty fields keep the model's budgets.
 Its surface view shows the model's colors and detail together, or either alone, the detail on mid gray. It reads the palette from the loaded GLB as the check does, with the roles and schemes its material declares, lists each role's swatch, color, and triangles, and what glows, and gives the detail texture's size and texels a meter. It shows another scheme by repeating that scheme's row down a copy of the palette, picks out a role hovered in the list by fading the rest, marks the role under the pointer on the model, and draws the colors unlit when Flat is on. A color tried on a swatch shows on the model at once, and Send puts the colors tried in the composer in Color mode, each from its color to the one tried. Nothing it does changes the model.
 Beside the model it shows the model's activity, polled from `read_3d_model_activity`, with each run's mode and the check sent to its agent as it finished. The person creates a model there from a prompt, which starts as the last one a model was created from there, and references picked from a library: what they pinned, the models in the directory, what was used there before, and folders they pinned, each showing what is in it or opening the platform's file dialog there; prompts can be pinned too. They ask for a change in the mode they pick, Shape, Rig, Color, or Detail, which starts as the mode of the model's last run, with a rig, coloring, or detailing needing no prompt, and a switch to one of those putting its default prompt in; once a run is done, start the next stage at once or switch to it, from a line above the composer; continue the model's session unless they switch that off, pick a model of another agent provider, or switch to a mode other than the session's, and a request that starts a fresh session gets the references the last fresh one started with; steer a run, with images too; and stop one. Boxes the person draws on the 3D view, with a note on each, go into the message as images with their notes, to send from there. Each step opens to the call in full from `read_3d_model_tool_call`, a few lines at first and all of it on request. Reference images and the images the agent looked at open large, and the model's folder opens in the person's file manager. Each model in Your models can be renamed in place and deleted, each after the person confirms it; Rename waits for a run to be stopped, and Delete stops it. Under the composer it totals what the agents' sessions on the model have cost, or used in tokens, from `usage`. Its settings list the agent providers and how each is signed in, with a link to the tool's docs for one installed and not signed in. When the [Windows app](03-windows-app.md) started the server, they also show its version and any newer one to update to, Start when I sign in, the agents the Agent Skill is installed for, and Install beside an agent provider that is not installed, and the browser page loads again by itself once the app is back from an update or an install. The view calls the capabilities for each, as from `app`, and sends nothing to any session.
 

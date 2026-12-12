@@ -30,6 +30,9 @@ Each model's menu in the list renames it in place, or deletes it, each after the
 confirms it, as `rename-3d-model` and `delete-3d-model` do. Rename waits for a run on the model
 to be stopped; Delete stops it.
 
+Under Advanced, New model starts with one draw call and no triangle or screen size budget.
+For a change, empty fields keep the model's budgets.
+
 New model starts from the last prompt a model was created from there, and picks references with
 a click from a library: what the person pinned, the models in the workspace, the last 50 files
 and folders sent from there or given to its models, and pinned folders, each of which shows what is

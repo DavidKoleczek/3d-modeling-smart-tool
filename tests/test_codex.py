@@ -230,6 +230,17 @@ async def test_a_workspace_run_gets_the_access_it_asks_for_without_approval_prom
     assert fake.closed == 1
 
 
+async def test_astra_6_3_passes_persistent_to_codex(world: Callable[..., FakeWorld], tmp_path: Path) -> None:
+    fake = world()
+
+    run = await CodexIntelligence().start(request(tmp_path, model="gpt-6.3-astra", reasoning_effort="persistent"))
+    result = await run.result()
+
+    assert result.error is None
+    assert fake.started[0]["model"] == "gpt-6.3-astra"
+    assert fake.turns[0].effort.value == "persistent"
+
+
 async def test_images_go_with_the_prompt(world: Callable[..., FakeWorld], tmp_path: Path) -> None:
     fake = world()
     image = tmp_path / "front.png"
@@ -345,7 +356,7 @@ async def test_a_stopped_run_interrupts_the_turn_and_closes_the_runtime(
 ) -> None:
     fake = world(never_answers)
 
-    run = await CodexIntelligence().start(request(tmp_path, timeout_seconds=TIMEOUT_SECONDS if stop == "cancel" else 1))
+    run = await CodexIntelligence().start(request(tmp_path, timeout_seconds=None if stop == "cancel" else 1))
     if stop == "cancel":
         await run.cancel()
     result = await run.result()
@@ -366,16 +377,17 @@ async def test_a_failed_turn_ends_in_the_runtimes_own_words(world: Callable[...,
     assert result.text == "done"
 
 
+@pytest.mark.parametrize("error", [RuntimeError("no runtime"), TimeoutError("Connection timed out.")])
 async def test_a_runtime_that_fails_to_start_a_thread_ends_the_run_in_an_error(
-    world: Callable[..., FakeWorld], tmp_path: Path
+    world: Callable[..., FakeWorld], tmp_path: Path, error: Exception
 ) -> None:
     fake = world()
-    fake.start_error = RuntimeError("no runtime")
+    fake.start_error = error
 
-    run = await CodexIntelligence().start(request(tmp_path))
+    run = await CodexIntelligence().start(request(tmp_path, timeout_seconds=None))
     result = await run.result()
 
-    assert result.error == "RuntimeError: no runtime"
+    assert result.error == f"{type(error).__name__}: {error}"
     assert [event.type for event in await collect(run.events())] == ["terminal"]
 
 

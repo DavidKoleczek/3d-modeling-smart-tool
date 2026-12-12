@@ -56,22 +56,31 @@ function materialsOf(mesh: Mesh): Material[] {
  * Show each material's own colors. GLTFLoader multiplies them by `COLOR_0`, as glTF specifies, but projects often keep
  * data there, such as a tag per part, that their renders don't show. The attribute stays on the geometry.
  */
-function withoutVertexColors(scene: Object3D): void {
+function prepareMeshes(scene: Object3D, parser: GLTFParser): void {
   scene.traverse((object) => {
     if (!(object instanceof Mesh)) {
       return;
     }
+    object.layers.enable(MODEL_LAYER);
     for (const material of materialsOf(object)) {
+      if (parser.associations.get(material)?.materials === undefined) {
+        unassigned.add(material);
+      }
       material.vertexColors = false;
       material.needsUpdate = true;
     }
   });
 }
 
+// Only model meshes contribute to occlusion, never the floor or the viewer's tools.
+export const MODEL_LAYER = 1;
+// A white material can be intentional. Only the loader's fallback has no glTF material index.
+export const unassigned = new WeakSet<Material>();
+
 /** The scene in a GLB, from its bytes: the view's CSP refuses fetches, even of `blob:` URLs, so nothing is loaded. */
 export async function parseGlb(base64: string): Promise<Object3D> {
-  const { scene } = await loader.parseAsync(bytesOf(base64), "");
-  withoutVertexColors(scene);
+  const { scene, parser } = await loader.parseAsync(bytesOf(base64), "");
+  prepareMeshes(scene, parser);
   return scene;
 }
 

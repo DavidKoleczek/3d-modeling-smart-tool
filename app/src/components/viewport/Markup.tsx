@@ -19,6 +19,7 @@ import { LoadingMark } from "@/components/ui/loading-mark";
 import { Notice } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { ModelSummary } from "@/lib/api";
+import type { backdrop } from "@/lib/appearance";
 import { describe } from "@/lib/errors";
 import {
   CORNERS,
@@ -41,6 +42,8 @@ import {
   type Snapshot,
   type Still,
 } from "@/lib/markup";
+import { useDraw } from "@/lib/render";
+import type { Pose } from "@/lib/rig";
 import { useShortcuts } from "@/lib/shortcuts";
 import { cn, submitsOnEnter } from "@/lib/utils";
 
@@ -75,12 +78,22 @@ const HANDLES: Record<Corner, string> = {
  */
 export function CaptureDriver({
   apiRef,
+  model,
+  pose,
+  background,
+  occlusion,
+  radius,
 }: {
   apiRef: RefObject<CaptureApi | null>;
+  model: Object3D;
+  pose: Pose;
+  background: ReturnType<typeof backdrop>;
+  occlusion: number;
+  radius: number;
 }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
-  const camera = useThree((state) => state.camera);
+  const draw = useDraw(model, pose, occlusion, radius);
 
   useEffect(() => {
     apiRef.current = {
@@ -94,9 +107,10 @@ export function CaptureDriver({
           return null;
         }
         // The scene renders onto a transparent canvas, which the agent would otherwise see as black or checkered.
-        context.fillStyle = getComputedStyle(source)
-          .getPropertyValue("--canvas")
-          .trim();
+        const gradient = context.createLinearGradient(0, 0, 0, still.height);
+        gradient.addColorStop(0, background.top);
+        gradient.addColorStop(1, background.bottom);
+        context.fillStyle = gradient;
         context.fillRect(0, 0, still.width, still.height);
         const hidden: Object3D[] = [];
         scene.traverse((object) => {
@@ -106,7 +120,7 @@ export function CaptureDriver({
           }
         });
         // Rendered again here, since the canvas keeps no frame once it is on screen.
-        gl.render(scene, camera);
+        draw();
         context.drawImage(source, 0, 0);
         for (const object of hidden) {
           object.visible = true;
@@ -119,7 +133,7 @@ export function CaptureDriver({
         };
       },
     };
-  }, [apiRef, gl, scene, camera]);
+  }, [apiRef, gl, scene, draw, background]);
 
   return null;
 }

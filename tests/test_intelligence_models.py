@@ -20,17 +20,14 @@ from modeling_3d.schemas import (
     ReasoningEffort,
 )
 
-# By mode, in `MODES` order: shape, rig, color, and detail.
-OWN: tuple[AgentProvider, ...] = ("codex", "codex", "claude", "claude")
-
 
 @pytest.mark.parametrize(
-    ("providers", "by_mode"),
-    [(("claude",), ("claude",) * 4), (AGENT_PROVIDERS, OWN), (("codex",), ("codex",) * 4), ((), OWN)],
+    ("providers", "provider"),
+    [(("claude",), "claude"), (AGENT_PROVIDERS, "codex"), (("codex",), "codex"), ((), "codex")],
     ids=["claude", "both", "codex", "none"],
 )
 def test_it_offers_the_models_of_the_installed_agent_providers_and_defaults_each_mode_to_its_own_when_installed(
-    monkeypatch: pytest.MonkeyPatch, providers: tuple[AgentProvider, ...], by_mode: tuple[AgentProvider, ...]
+    monkeypatch: pytest.MonkeyPatch, providers: tuple[AgentProvider, ...], provider: AgentProvider
 ) -> None:
     monkeypatch.setattr(intelligence_models, "installed", lambda agent_provider: agent_provider in providers)
 
@@ -43,8 +40,27 @@ def test_it_offers_the_models_of_the_installed_agent_providers_and_defaults_each
             model=DEFAULT_INTELLIGENCE_MODELS[provider],
             reasoning_effort=DEFAULT_REASONING_EFFORT,
         )
-        for mode, provider in zip(MODES, by_mode, strict=True)
+        for mode in MODES
     }
+
+
+def test_only_astra_6_3_offers_persistent_in_the_picker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(intelligence_models, "installed", lambda agent_provider: True)
+
+    models = lib.list_intelligence_models().models
+
+    assert [
+        (model.agent_provider, model.id, model.label) for model in models if "persistent" in model.reasoning_efforts
+    ] == [("codex", "gpt-6.3-astra", "Astra 6.3")]
+    assert intelligence_models.reasoning_efforts("codex", "gpt-6.3-astra") == (
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+        "persistent",
+    )
 
 
 async def test_a_reasoning_effort_that_is_not_one_names_the_ones_that_are() -> None:

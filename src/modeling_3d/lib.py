@@ -123,7 +123,7 @@ async def create_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -164,7 +164,7 @@ async def create_3d_model(
             when it is not; the session's own when continuing one.
         model: The agent provider's entry in `DEFAULT_INTELLIGENCE_MODELS` when omitted.
         reasoning_effort: How hard the model thinks; one the model takes, as `list_intelligence_models` lists.
-        timeout_seconds: How long the run may take before it is stopped; its session can still be resumed.
+        timeout_seconds: Stop the run after this many seconds. None leaves it without a time limit.
         origin: Who is asking, shown with the request in the model's activity: `app`, `claude-code:<session id>`, or
             a name of the caller's own.
         detach: Run in a process of its own, which outlives this one. It still returns once the agent runs, and a
@@ -199,7 +199,7 @@ async def rig_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -225,7 +225,7 @@ async def rig_3d_model(
         agent_provider: As for `create_3d_model`.
         model: As for `create_3d_model`.
         reasoning_effort: As for `create_3d_model`.
-        timeout_seconds: How long the run may take before it is stopped; its session can still be resumed.
+        timeout_seconds: Stop the run after this many seconds. None leaves it without a time limit.
         origin: Who is asking, as for `create_3d_model`.
         detach: Run in a process of its own, as for `create_3d_model`.
         intelligence: An implementation to run the agent with, in place of the agent provider's; not with `detach`.
@@ -255,7 +255,7 @@ async def color_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -283,7 +283,7 @@ async def color_3d_model(
         agent_provider: As for `create_3d_model`.
         model: As for `create_3d_model`.
         reasoning_effort: As for `create_3d_model`.
-        timeout_seconds: How long the run may take before it is stopped; its session can still be resumed.
+        timeout_seconds: Stop the run after this many seconds. None leaves it without a time limit.
         origin: Who is asking, as for `create_3d_model`.
         detach: Run in a process of its own, as for `create_3d_model`.
         intelligence: An implementation to run the agent with, in place of the agent provider's; not with `detach`.
@@ -313,7 +313,7 @@ async def detail_3d_model(
     agent_provider: AgentProvider | None = None,
     model: str | None = None,
     reasoning_effort: ReasoningEffort = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: int = 3600,
+    timeout_seconds: int | None = None,
     origin: str | None = None,
     detach: bool = False,
     intelligence: Intelligence | None = None,
@@ -340,7 +340,7 @@ async def detail_3d_model(
         agent_provider: As for `create_3d_model`.
         model: As for `create_3d_model`.
         reasoning_effort: As for `create_3d_model`.
-        timeout_seconds: How long the run may take before it is stopped; its session can still be resumed.
+        timeout_seconds: Stop the run after this many seconds. None leaves it without a time limit.
         origin: Who is asking, as for `create_3d_model`.
         detach: Run in a process of its own, as for `create_3d_model`.
         intelligence: An implementation to run the agent with, in place of the agent provider's; not with `detach`.

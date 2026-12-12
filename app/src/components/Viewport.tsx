@@ -1,4 +1,4 @@
-import { ContactShadows, Grid, OrbitControls } from "@react-three/drei";
+import { Grid, OrbitControls } from "@react-three/drei";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
 import {
   useEffect,
@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   Box3,
+  ShaderMaterial,
   MOUSE,
   PerspectiveCamera,
   type Camera,
@@ -35,6 +36,8 @@ import {
 } from "@/components/viewport/AxisGizmo";
 import { Checks } from "@/components/viewport/Checks";
 import { Dimensions } from "@/components/viewport/Dimensions";
+import { FloorShadow } from "@/components/viewport/FloorShadow";
+import { Lighting } from "@/components/viewport/Lighting";
 import {
   CaptureDriver,
   Markup,
@@ -56,6 +59,12 @@ import {
   type ModelSummary,
 } from "@/lib/api";
 import {
+  backdrop,
+  PRESETS,
+  useMaterials,
+  type Appearance,
+} from "@/lib/appearance";
+import {
   detailSourceOf,
   loadDetail,
   releaseDetail,
@@ -76,10 +85,9 @@ import {
 } from "@/lib/palette";
 import { pose, rigOf, type Pose } from "@/lib/rig";
 import { dispose, parseGlb } from "@/lib/scene";
-import { updateSettings, useSettings } from "@/lib/settings";
+import { appearanceFor, updateSettings, useSettings } from "@/lib/settings";
 import { sceneStats, type SceneStats } from "@/lib/stats";
 import { timeOfDay, useDelayed, useElapsed } from "@/lib/time";
-import { useTheme } from "@/lib/theme";
 import { useSceneColors } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 
@@ -202,6 +210,8 @@ function RoomLighting() {
 /** The floor under the model: a grid scaled to its size, and a soft contact shadow that grounds it. */
 function Floor({
   scene,
+  pose,
+  view,
   grid,
   cell,
   section,
@@ -209,6 +219,8 @@ function Floor({
   dark,
 }: {
   scene: Object3D;
+  pose: Pose;
+  view: Appearance;
   grid: boolean;
   cell: string;
   section: string;
@@ -224,30 +236,46 @@ function Floor({
       reach: Math.max(size.x, size.y, size.z) || 1,
     };
   }, [scene]);
+  // Drei's grid writes its own alpha, ignoring material.opacity.
+  const lines = useRef<Mesh>(null);
+  useLayoutEffect(() => {
+    const material = lines.current?.material;
+    if (!(material instanceof ShaderMaterial)) return;
+    material.uniforms.gridOpacity = { value: view.grid / 100 };
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader =
+        "uniform float gridOpacity;\n" +
+        shader.fragmentShader.replace(
+          "#include <tonemapping_fragment>",
+          "gl_FragColor.a *= gridOpacity;\n#include <tonemapping_fragment>",
+        );
+    };
+    material.needsUpdate = true;
+  }, [grid, view.grid]);
   // Sections a power of ten near the model's size, and cells a tenth of that.
   const step = 10 ** Math.floor(Math.log10(reach));
   return (
     <>
-      {/* Its frame count starts over each time it renders, so a new name draws the rebuilt model's shadow. Remounting
-          it would too, but leave its render targets on the GPU, since it never frees them. */}
-      <ContactShadows
-        name={scene.uuid}
-        position={[center.x, base + reach * 0.001, center.z]}
-        scale={reach * 3}
-        far={reach}
-        blur={2.5}
-        opacity={dark ? 0.6 : 0.35}
-        resolution={512}
-        frames={1}
-        color={shadow}
-      />
+      {view.shadow && (
+        <FloorShadow
+          model={scene}
+          pose={pose}
+          center={center}
+          base={base}
+          reach={reach}
+          softness={view.softness / 100}
+          strength={((dark ? 0.8 : 0.55) * view.strength) / 100}
+          color={shadow}
+        />
+      )}
       {grid && (
         <Grid
+          ref={lines}
           position={[0, base, 0]}
           infiniteGrid
           cellSize={step / 10}
           sectionSize={step}
-          fadeDistance={reach * 25}
+          fadeDistance={reach * (view.preset === "Classic" ? 25 : 12)}
           cellColor={cell}
           sectionColor={section}
         />
@@ -264,7 +292,7 @@ function Elapsed({ since }: { since: string }) {
  * The model in view in 3D, reloaded each time its GLB is rebuilt, with its tools, or the renders the agent made of it,
  * or its latest check. The rig view poses it through the motions its parts declare, and the surface view shows its
  * colors and detail, its palette's roles in each scheme, and colors to try. A detail texture its materials declare
- * shades it as a renderer would, whichever view is on. `onStats` hears what the loaded model is made of.
+ * shades its original materials. `onStats` hears what the loaded model is made of.
  */
 export function Viewport({
   listing,
@@ -295,7 +323,8 @@ export function Viewport({
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const { settings } = useSettings();
   const colors = useSceneColors();
-  const dark = useTheme() === "dark";
+  const view = shown ? appearanceFor(settings, shown.id) : PRESETS.Auto;
+  const background = backdrop(view, colors.canvas);
   const moved = useRef(false);
   const gizmo = useRef<SVGSVGElement>(null);
   const look = useRef<GizmoApi | null>(null);
@@ -365,7 +394,7 @@ export function Viewport({
   const rig = useMemo(() => (scene ? rigOf(scene) : null), [scene]);
   const rigging = settings.rig && in3d && showing;
   const posing = posed !== null && posed.scene === scene ? posed.pose : AT_REST;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (rig) {
       pose(rig, rigging ? posing : AT_REST);
     }
@@ -401,12 +430,8 @@ export function Viewport({
   const detail =
     loaded !== null && loaded.scene === scene ? loaded.detail : null;
 
-  // The palette of the scene in view, read once the surface view is on, and how that view shows it, which starts in
-  // the scheme the model was built in.
-  const palette = useMemo(
-    () => (scene && settings.surface ? paletteOf(scene) : null),
-    [scene, settings.surface],
-  );
+  // Read the palette before any preview replaces the original materials.
+  const palette = useMemo(() => (scene ? paletteOf(scene) : null), [scene]);
   const surfacing =
     settings.surface &&
     in3d &&
@@ -435,7 +460,15 @@ export function Viewport({
     setPointed(cell?.column ?? null);
   };
   useDetailView(detail, surfacing ? layers : "both");
-  useColorView(palette, coloring, colorLook, flat, detail);
+  const unlit = view.preset === "Flat" || (coloring && flat);
+  useColorView(coloring ? palette : null, coloring, colorLook, unlit, detail);
+  useMaterials(
+    scene,
+    view,
+    detail,
+    surfacing,
+    coloring ? palette.meshes : undefined,
+  );
   // After the surface view, so every mesh has its own material back before the scene it was in is freed.
   useEffect(
     () => () => {
@@ -573,6 +606,7 @@ export function Viewport({
           active={in3d}
           tools={
             <ViewportToolbar
+              modelId={shown.id}
               on={{
                 grid: settings.grid,
                 wireframe: settings.wireframe,
@@ -594,11 +628,14 @@ export function Viewport({
           capture={capture}
         >
           <Canvas
+            style={{
+              background: `linear-gradient(${background.top}, ${background.bottom})`,
+            }}
             camera={{ position: [2, 1.5, 2.5], fov: 45, near: 0.01, far: 1000 }}
             dpr={[1, 2]}
           >
             <RoomLighting />
-            <directionalLight position={[3, 6, 4]} intensity={1.5} />
+            <Lighting view={view} />
             {/* Keyed by model, so switching models frames the new one however the camera was left. */}
             <group key={shown.id}>
               <primitive
@@ -607,8 +644,12 @@ export function Viewport({
                 onPointerOut={coloring ? () => setPointed(null) : undefined}
               />
               <Framing scene={shown.scene} movedRef={moved} fit={fit} />
-              {settings.wireframe && (
-                <Wireframe scene={shown.scene} color={colors.accentInk} />
+              {(settings.wireframe || view.edges > 0) && (
+                <Wireframe
+                  scene={shown.scene}
+                  color={settings.wireframe ? colors.accentInk : "#253443"}
+                  opacity={settings.wireframe ? 1 : view.edges / 100}
+                />
               )}
               {settings.dimensions && (
                 <Dimensions scene={shown.scene} color={colors.accentInk} />
@@ -622,11 +663,25 @@ export function Viewport({
               )}
               <Floor
                 scene={shown.scene}
+                pose={rigging ? posing : AT_REST}
+                view={view}
                 grid={settings.grid}
-                cell={colors.gridCell}
-                section={colors.gridSection}
+                cell={
+                  view.background === "theme"
+                    ? colors.gridCell
+                    : background.dark
+                      ? "#374355"
+                      : "#788698"
+                }
+                section={
+                  view.background === "theme"
+                    ? colors.gridSection
+                    : background.dark
+                      ? "#617188"
+                      : "#424955"
+                }
                 shadow={colors.shadow}
-                dark={dark}
+                dark={background.dark}
               />
             </group>
             {/* Still while marking, so a drag draws a box rather than turning the model. */}
@@ -636,7 +691,14 @@ export function Viewport({
               mouseButtons={MOUSE_BUTTONS}
             />
             <GizmoDriver svgRef={gizmo} apiRef={look} movedRef={moved} />
-            <CaptureDriver apiRef={capture} />
+            <CaptureDriver
+              apiRef={capture}
+              model={shown.scene}
+              pose={rigging ? posing : AT_REST}
+              background={background}
+              occlusion={unlit ? 0 : view.occlusion}
+              radius={view.radius}
+            />
           </Canvas>
         </Markup>
       ) : (
@@ -679,8 +741,8 @@ export function Viewport({
                       setLooked({ palette, look: next });
                     }
                   }}
-                  flat={flat}
-                  onFlat={setFlat}
+                  flat={unlit}
+                  onFlat={view.preset === "Flat" ? undefined : setFlat}
                   pointed={pointed}
                   onSend={(text) => onCompose(text, [], "color")}
                 />

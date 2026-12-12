@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Tooltip } from "@/components/ui/tooltip";
+import { AppearanceMenu } from "@/components/viewport/AppearanceMenu";
 
 export type ViewTool = "grid" | "wireframe" | "dimensions" | "rig" | "surface";
 
@@ -23,6 +24,7 @@ function Divider() {
  * switches to the renders and the checks.
  */
 export function ViewportToolbar({
+  modelId,
   on,
   onToggle,
   onFit,
@@ -31,6 +33,7 @@ export function ViewportToolbar({
   onRenders,
   onChecks,
 }: {
+  modelId: string;
   on: Record<ViewTool, boolean>;
   onToggle: (tool: ViewTool) => void;
   onFit: () => void;
@@ -58,6 +61,7 @@ export function ViewportToolbar({
           <Icon name="fit" size={iconSize} />
         </Button>
       </Tooltip>
+      <AppearanceMenu modelId={modelId} compact={compact} locked={locked} />
       <Divider />
       {TOOLS.map(({ tool, label, key, icon }) => (
         <Tooltip key={tool} content={label} keys={key}>

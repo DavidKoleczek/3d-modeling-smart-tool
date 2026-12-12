@@ -5,7 +5,7 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, Field
 
-ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max", "ultra"]
+ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
 AgentProvider = Literal["claude", "codex"]
 # Also the order an agent provider is picked in when none is named and a mode's own is not installed.
 AGENT_PROVIDERS: tuple[AgentProvider, ...] = ("claude", "codex")
@@ -17,17 +17,18 @@ MODES: tuple[ModelMode, ...] = get_args(ModelMode)
 
 DEFAULT_INTELLIGENCE_MODELS: dict[AgentProvider, str] = {
     "claude": "claude-opus-5-5",
-    "codex": "gpt-6-astra",
+    "codex": "gpt-6.3-astra",
 }
-# The agent provider each mode runs on when none is named, the one whose default AI model does that stage best.
+# The agent provider each mode runs on when none is named.
 MODE_AGENT_PROVIDERS: dict[ModelMode, AgentProvider] = {
     "shape": "codex",
     "rig": "codex",
-    "color": "claude",
-    "detail": "claude",
+    "color": "codex",
+    "detail": "codex",
 }
 DEFAULT_REASONING_EFFORT: ReasoningEffort = "xhigh"
 REASONING_EFFORTS: tuple[ReasoningEffort, ...] = get_args(ReasoningEffort)
+CODEX_EFFORTS_WITHOUT_PERSISTENT = tuple(effort for effort in REASONING_EFFORTS if effort != "persistent")
 # What a model the tool does not list may be asked for, by its agent provider.
 PROVIDER_REASONING_EFFORTS: dict[AgentProvider, tuple[ReasoningEffort, ...]] = {
     "claude": ("low", "medium", "high", "xhigh", "max"),
@@ -178,24 +179,30 @@ INTELLIGENCE_MODELS: tuple[IntelligenceModel, ...] = (
         agent_provider="codex",
         id="gpt-6.1-sol",
         label="Sol 6.1",
-        reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["codex"]),
+        reasoning_efforts=list(CODEX_EFFORTS_WITHOUT_PERSISTENT),
     ),
     IntelligenceModel(
         agent_provider="codex",
         id="gpt-6-astra",
         label="Astra 6",
-        reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["codex"]),
+        reasoning_efforts=list(CODEX_EFFORTS_WITHOUT_PERSISTENT),
     ),
     IntelligenceModel(
         agent_provider="codex",
         id="gpt-6.2-sol",
         label="Sol 6.2",
-        reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["codex"]),
+        reasoning_efforts=list(CODEX_EFFORTS_WITHOUT_PERSISTENT),
     ),
     IntelligenceModel(
         agent_provider="codex",
         id="gpt-6.2-astra",
         label="Astra 6.2",
+        reasoning_efforts=list(CODEX_EFFORTS_WITHOUT_PERSISTENT),
+    ),
+    IntelligenceModel(
+        agent_provider="codex",
+        id="gpt-6.3-astra",
+        label="Astra 6.3",
         reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["codex"]),
     ),
 )
@@ -592,11 +599,42 @@ class AppLayout(BaseModel):
     activity: PaneLayout = Field(default_factory=PaneLayout)
 
 
+class Appearance(BaseModel):
+    """The live view's preset and its current adjustments, in degrees and percentages."""
+
+    preset: Literal["Auto", "Clay", "Studio", "Dramatic", "Flat", "Technical", "Classic"] = "Auto"
+    material: Literal["auto", "original", "clay"] = "auto"
+    clay: str = Field(default="#a29c94", pattern="^#[0-9a-fA-F]{6}$")
+    roughness: int = Field(default=78, ge=0, le=100)
+    edges: int = Field(default=0, ge=0, le=100)
+    rotation: int = Field(default=-48, ge=-180, le=180)
+    elevation: int = Field(default=35, ge=-90, le=90)
+    follow: bool = True
+    brightness: int = Field(default=100, ge=0, le=200)
+    contrast: int = Field(default=50, ge=0, le=100)
+    key: int = Field(default=100, ge=0, le=200)
+    fill: int = Field(default=30, ge=0, le=200)
+    rim: int = Field(default=60, ge=0, le=200)
+    environment: int = Field(default=45, ge=0, le=200)
+    occlusion: int = Field(default=65, ge=0, le=100)
+    radius: int = Field(default=5, ge=1, le=20)
+    background: Literal["theme", "light", "gray", "dark", "custom"] = "theme"
+    color: str = Field(default="#526275", pattern="^#[0-9a-fA-F]{6}$")
+    gradient: bool = True
+    shadow: bool = True
+    strength: int = Field(default=80, ge=0, le=100)
+    softness: int = Field(default=50, ge=0, le=100)
+    grid: int = Field(default=55, ge=1, le=100)
+
+
 class AppSettings(BaseModel):
     """app-settings.json in the user's config directory: how the person set up the app, the same in every workspace."""
 
     theme: ThemePreference = Field(default="system", description="`system` follows the host's theme")
     grid: bool = True
+    appearances: dict[str, Appearance] = Field(
+        default_factory=dict, description="The live view's appearance by model id, starting in Auto for one not saved"
+    )
     wireframe: bool = False
     dimensions: bool = False
     rig: bool = Field(default=False, description="Whether the 3D view shows the rig: its markers, pivots, and motions")

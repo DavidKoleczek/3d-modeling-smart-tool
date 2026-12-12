@@ -1,6 +1,6 @@
 [project]
 name = "modeling-3d"
-version = "0.6.0"
+version = "0.7.0"
 description = "Creates and edits 3D models from a description of what to build"
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ dependencies = [
     "pydantic>=2.14,<3.0",
     "pyyaml>=6.0.3,<7.0.0",
     "typer>=0.29.0,<0.30.0",
-    "uvicorn>=0.54.0,<0.55.0",
+    "uvicorn>=0.54.0,<0.56.0",
     "websockets>=17.3,<18.0",
 ]
 
@@ -23,12 +23,12 @@ Repository = "https://github.com/DavidKoleczek/3d-modeling-smart-tool"
 modeling-3d = "modeling_3d.cli:main"
 
 [project.optional-dependencies]
-codex = ["openai-codex>=0.163.0,<1.0.0"]
+codex = ["openai-codex>=0.177.0,<1.0.0"]
 claude = ["claude-agent-sdk>=0.2.168,<0.3.0"]
 all = ["modeling-3d[codex,claude]"]
 
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14.0"]
+requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -39,6 +39,11 @@ add-bounds = "major"
 default-groups = "all"
 exclude-newer = "5 days"
 
+[tool.uv.exclude-newer-package]
+# Allow the SDK and its matching runtime through 0.177.1 until both clear the cooldown.
+openai-codex = "2026-12-11T06:05:00Z"
+openai-codex-cli-bin = "2026-12-11T06:05:00Z"
+
 [dependency-groups]
 # Every agent provider, so `uv run` type checks and tests each implementation without asking for extras.
 dev = [
@@ -47,7 +52,7 @@ dev = [
     "pytest-asyncio>=1.4",
     "pytest-xdist>=3.8",
     "ruff>=0.17",
-    "ty>=0.0.89",
+    "ty>=1.0",
 ]
 
 [tool.ruff]

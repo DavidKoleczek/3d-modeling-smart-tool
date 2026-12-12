@@ -35,13 +35,15 @@ JSON on stdout:
     {"agent_provider": "codex", "id": "gpt-6.2-sol", "label": "Sol 6.2",
      "reasoning_efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]},
     {"agent_provider": "codex", "id": "gpt-6.2-astra", "label": "Astra 6.2",
-     "reasoning_efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]}
+     "reasoning_efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]},
+    {"agent_provider": "codex", "id": "gpt-6.3-astra", "label": "Astra 6.3",
+     "reasoning_efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]}
   ],
   "defaults": {
-    "shape": {"agent_provider": "codex", "model": "gpt-6-astra", "reasoning_effort": "xhigh"},
-    "rig": {"agent_provider": "codex", "model": "gpt-6-astra", "reasoning_effort": "xhigh"},
-    "color": {"agent_provider": "claude", "model": "claude-opus-5-5", "reasoning_effort": "xhigh"},
-    "detail": {"agent_provider": "claude", "model": "claude-opus-5-5", "reasoning_effort": "xhigh"}
+    "shape": {"agent_provider": "codex", "model": "gpt-6.3-astra", "reasoning_effort": "xhigh"},
+    "rig": {"agent_provider": "codex", "model": "gpt-6.3-astra", "reasoning_effort": "xhigh"},
+    "color": {"agent_provider": "codex", "model": "gpt-6.3-astra", "reasoning_effort": "xhigh"},
+    "detail": {"agent_provider": "codex", "model": "gpt-6.3-astra", "reasoning_effort": "xhigh"}
   }
 }
 ```

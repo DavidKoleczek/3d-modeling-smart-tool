@@ -19,6 +19,7 @@ const EFFORT_LABELS: Record<ReasoningEffort, string> = {
   xhigh: "Extra high",
   max: "Max",
   ultra: "Ultra",
+  persistent: "Persistent",
 };
 // From least to most, the order the labels are in.
 const EFFORT_ORDER = Object.keys(EFFORT_LABELS) as ReasoningEffort[];

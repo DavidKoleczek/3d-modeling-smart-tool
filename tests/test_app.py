@@ -33,6 +33,7 @@ from modeling_3d.schemas import (
     DEFAULT_INTELLIGENCE_MODELS,
     DEFAULT_REASONING_EFFORT,
     PROVIDER_REASONING_EFFORTS,
+    Appearance,
     AppFolders,
     AppIntelligence,
     AppLayout,
@@ -535,6 +536,10 @@ async def test_the_view_keeps_the_person_s_settings_in_their_config_directory_fo
     tools = open_app(workspace=tmp_path / "tools")
     settings = AppSettings(
         theme="dark",
+        appearances={
+            "bear-id": Appearance(preset="Clay", material="clay", clay="#ccbbaa", rotation=-90, occlusion=80),
+            "fox-id": Appearance(preset="Studio", material="original", rotation=45),
+        },
         dimensions=True,
         wide=AppLayout(activity=PaneLayout(size=420), models=PaneLayout(open=False)),
     )
@@ -599,9 +604,13 @@ async def test_settings_that_are_not_valid_are_refused_naming_the_field_and_kept
         unreadable = await client.call_tool("read_app_settings", {})
         bad = await client.call_tool("save_app_settings", {"settings": {"theme": "sepia"}})
         nested = await client.call_tool("save_app_settings", {"settings": {"wide": {"models": {"size": -1}}}})
+        lighting = await client.call_tool("save_app_settings", {"settings": {"appearances": {"bear": {"radius": 0}}}})
+        color = await client.call_tool("save_app_settings", {"settings": {"appearances": {"fox": {"clay": "white"}}}})
         untouched = kept.read_text(encoding="utf-8")
         # What an earlier version kept, which has a setting this one no longer has.
-        kept.write_text('{"theme": "dark", "activity_detail": "every-step"}', encoding="utf-8")
+        kept.write_text(
+            '{"theme": "dark", "appearance": {"preset": "Clay"}, "activity_detail": "every-step"}', encoding="utf-8"
+        )
         earlier = await client.call_tool("read_app_settings", {})
 
     assert AppSettings.model_validate(unreadable.structured_content) == AppSettings()
@@ -609,6 +618,8 @@ async def test_settings_that_are_not_valid_are_refused_naming_the_field_and_kept
     assert bad.structured_content == {"reason": "bad-settings", "model": None}
     assert "The app setting theme is not valid" in text_of(bad)
     assert "The app setting wide.models.size is not valid" in text_of(nested)
+    assert "The app setting appearances.bear.radius is not valid" in text_of(lighting)
+    assert "The app setting appearances.fox.clay is not valid" in text_of(color)
     assert untouched == "{not json"
     assert AppSettings.model_validate(earlier.structured_content) == AppSettings(theme="dark")
 

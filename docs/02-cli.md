@@ -39,13 +39,14 @@ modeling-3d app [--port <n>] [--workspace <dir>]
 ```bash
 modeling-3d create-3d-model PROMPT --name <name> [--workspace <dir>] [--reference <path>]...
     [--max-triangles <n|none>] [--max-draw-calls <n|none>] [--screen-size <smallest-largest|none>]
-    [--resume-session true|false|<session id>] [--agent-provider claude] [--model <model>]
-    [--reasoning-effort xhigh] [--timeout-seconds 3600] [--detach]
+    [--resume-session true|false|<session id>] [--agent-provider codex] [--model <model>]
+    [--reasoning-effort xhigh] [--timeout-seconds <n>] [--detach]
 ```
 
 `lib.create_3d_model()`, run to its end. Each event is printed to stdout as one JSON line; the last is `finished` or `failed`, carrying the result in `data`. Exits 0 when the result's `status` is `done`, otherwise 1. A failure before the agent starts exits 1 with its message on stderr.
 Ctrl+C, and every other signal that ends the process, stops the run at once, and its session can still be resumed.
 `--resume-session` takes `true`, `false`, or a session id, the values of `resume_session`.
+Runs have no time limit by default. Pass `--timeout-seconds` with a positive whole number to limit a run.
 The budget options take `none` for `None`, and `--screen-size` takes `SMALLEST-LARGEST`, such as `40-240`. A budget option left out is left out of the call.
 With `--detach`, it prints the `started` event and exits 0 once the agent runs, and the run goes on in a process of its own.
 Run from Claude Code, the origin is `claude-code:` and the session's `CLAUDE_CODE_SESSION_ID`, so the model's activity shows which session asked.
@@ -64,8 +65,8 @@ An agent harness with its own way to run a command in the background can use tha
 
 ```bash
 modeling-3d rig-3d-model [PROMPT] --name <name> [--workspace <dir>] [--reference <path>]...
-    [--resume-session true|false|<session id>] [--agent-provider claude] [--model <model>]
-    [--reasoning-effort xhigh] [--timeout-seconds 3600] [--detach]
+    [--resume-session true|false|<session id>] [--agent-provider codex] [--model <model>]
+    [--reasoning-effort xhigh] [--timeout-seconds <n>] [--detach]
 ```
 
 `lib.rig_3d_model()`, run to its end, printed and exited as for `create-3d-model`, with the same signals, `--resume-session` values, `--detach`, and origin. `PROMPT` may be left out. It takes no budget options, since a rig works to the model's own. Exits 1 with its message on stderr when the model does not exist or is not built yet.
@@ -74,8 +75,8 @@ modeling-3d rig-3d-model [PROMPT] --name <name> [--workspace <dir>] [--reference
 
 ```bash
 modeling-3d color-3d-model [PROMPT] --name <name> [--workspace <dir>] [--reference <path>]...
-    [--resume-session true|false|<session id>] [--agent-provider claude] [--model <model>]
-    [--reasoning-effort xhigh] [--timeout-seconds 3600] [--detach]
+    [--resume-session true|false|<session id>] [--agent-provider codex] [--model <model>]
+    [--reasoning-effort xhigh] [--timeout-seconds <n>] [--detach]
 ```
 
 `lib.color_3d_model()`, run and exited as `rig-3d-model` is, taking the same options. `PROMPT` may be left out, and the agent works out the roles and colors.
@@ -84,8 +85,8 @@ modeling-3d color-3d-model [PROMPT] --name <name> [--workspace <dir>] [--referen
 
 ```bash
 modeling-3d detail-3d-model [PROMPT] --name <name> [--workspace <dir>] [--reference <path>]...
-    [--resume-session true|false|<session id>] [--agent-provider claude] [--model <model>]
-    [--reasoning-effort xhigh] [--timeout-seconds 3600] [--detach]
+    [--resume-session true|false|<session id>] [--agent-provider codex] [--model <model>]
+    [--reasoning-effort xhigh] [--timeout-seconds <n>] [--detach]
 ```
 
 `lib.detail_3d_model()`, run and exited as `rig-3d-model` is, taking the same options. `PROMPT` may be left out, and the agent works out what to paint.
