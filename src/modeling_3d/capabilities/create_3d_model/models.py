@@ -12,19 +12,26 @@ from typing import Any
 
 from modeling_3d.capabilities.create_3d_model.record import (
     GLB,
+    IGNORES,
     RECORD,
     REPORT,
     STATE,
     alive,
+    folders_above,
+    found,
+    held,
     last_session,
     load_record,
+    make_folders,
     missing_model,
     model_files,
     model_names,
     models_directory,
     move_directory,
+    name_of,
     read_atomically,
-    require_name,
+    settle_name,
+    within,
     write_atomically,
     write_record,
 )
@@ -44,12 +51,10 @@ from modeling_3d.schemas import (
 # app's call stays under what a host waits for, as its check does.
 STOP_WAIT_SECONDS = 15
 STOP_POLL_SECONDS = 0.1
-# The models directory's own, whose lines opt a model's sources in to being committed by the model's name.
-IGNORES = ".gitignore"
 
 
 def list_3d_models(workspace: Path | None = None) -> ModelListing:
-    """Every model in the workspace, newest first, and the one viewed last. Reads only."""
+    """Every model in the workspace, newest first, its folders, and the model viewed last. Reads only."""
     root = models_directory(workspace)
     if root.exists() and not root.is_dir():
         raise Modeling3dError(
@@ -58,7 +63,8 @@ def list_3d_models(workspace: Path | None = None) -> ModelListing:
         )
     models: list[ModelSummary] = []
     unreadable: list[str] = []
-    for name in model_names(root):
+    there = found(root)
+    for name in there.models:
         try:
             models.append(model_summary(root / name, load_record(root / name)))
         except Modeling3dError as error:
@@ -70,6 +76,7 @@ def list_3d_models(workspace: Path | None = None) -> ModelListing:
         workspace=root.parent,
         directory=root,
         models=models,
+        folders=there.folders,
         last_viewed=last_viewed if any(summary.name == last_viewed for summary in models) else None,
         unreadable=unreadable,
     )
@@ -89,21 +96,12 @@ def rename_3d_model(name: str, new_name: str, workspace: Path | None = None) -> 
     """Move the model's directory to `new_name`, with the records that name it, and return its summary there."""
     root = models_directory(workspace)
     target = _model(root, name)
-    require_name(new_name)
+    new_name = settle_name(root, new_name, name)
     record = load_record(target)
     if new_name == name:
         return model_summary(target, record)
-    # Listed rather than probed, since Windows and macOS find `Bear` when only `bear` exists, which is this model when
-    # only the case changes.
-    taken = next((path for path in root.iterdir() if path.name.lower() == new_name.lower() and path.name != name), None)
-    if taken is not None:
-        held = "another model" if (taken / RECORD).is_file() else "something that is not a model"
-        raise Modeling3dError(
-            f"{taken} is already {held}, so model {name} cannot take its name. Choose another name.",
-            "name-in-use",
-            taken.name,
-        )
-    working = _working(record)
+    require_free(root, new_name, name)
+    working = working_run(record)
     if working is not None:
         raise Modeling3dError(
             f"Model {name} is being worked on by process {working.pid}, so it cannot be renamed now. Stop it with "
@@ -112,15 +110,10 @@ def rename_3d_model(name: str, new_name: str, workspace: Path | None = None) -> 
             name,
         )
     renamed = root / new_name
-    _move(target, renamed, f"rename model {name}")
-    record.name = new_name
-    for run in record.runs:
-        # Where each session that worked on it before runs kept their directory knows it to be, so it is told it moved.
-        run.directory = run.directory or target
+    move(root, target, renamed, f"rename model {name}")
     try:
-        write_record(renamed, record)
-        _rename_report(renamed)
-        _follow(root, name, new_name)
+        name_records(target, renamed, record)
+        follow(root, name, new_name)
     except OSError as error:
         raise Modeling3dError(
             f"Model {name} is renamed to {new_name}, in {renamed}, but not every record of it could be updated: "
@@ -134,25 +127,18 @@ def delete_3d_model(name: str, workspace: Path | None = None) -> Path:
     root = models_directory(workspace)
     target = _model(root, name)
     try:
-        working = _working(load_record(target))
+        working = working_run(load_record(target))
     except Modeling3dError:
         # A model whose records cannot be read has no run to stop, and deleting it is one way to fix it.
         working = None
-    if working is not None and working.pid == os.getpid():
-        # Its handle is here, and waiting for it to end could hold up the very loop that ends it.
-        raise Modeling3dError(
-            f"Model {name} is being worked on by a run in this process. Stop it with `await run.cancel()` on its "
-            "handle, then delete the model.",
-            "model-busy",
-            name,
-        )
+    refuse_run_here(name, working)
     if working is not None:
         _stop(target, working, name)
     # Moved aside in one step first, so the model is either gone whole or there whole, however far removing it gets.
-    aside = root / f".deleting-{name}-{secrets.token_hex(3)}"
-    _move(target, aside, f"delete model {name}")
+    aside = root / f".deleting-{target.name}-{secrets.token_hex(3)}"
+    move(root, target, aside, f"delete model {name}")
     try:
-        _follow(root, name, None)
+        follow(root, name, None)
         shutil.rmtree(aside, onexc=_remove_read_only)
     except OSError as error:
         raise Modeling3dError(
@@ -180,7 +166,7 @@ def model_summary(target: Path, record: ModelRecord) -> ModelSummary:
         times = [run.started, run.last_event, run.finished]
     session = last_session(record)
     return ModelSummary(
-        name=target.name,
+        name=name_of(target),
         id=record.id,
         directory=target,
         created=record.created,
@@ -219,10 +205,37 @@ def _model(root: Path, name: str) -> Path:
     return root / name
 
 
-def _working(record: ModelRecord) -> ModelRunRecord | None:
+def working_run(record: ModelRecord) -> ModelRunRecord | None:
     """The run working on the model: its last, while it is running and its process is alive."""
     run = record.runs[-1] if record.runs else None
     return run if run is not None and run.status == "running" and alive(run.pid) else None
+
+
+def refuse_run_here(name: str, working: ModelRunRecord | None) -> None:
+    """Refuse to delete the model while a run in this process works on it, whose handle is here to stop it with."""
+    if working is not None and working.pid == os.getpid():
+        # Waiting for it to end could hold up the very loop that ends it.
+        raise Modeling3dError(
+            f"Model {name} is being worked on by a run in this process. Stop it with `await run.cancel()` on its "
+            "handle, then delete the model.",
+            "model-busy",
+            name,
+        )
+
+
+def require_free(root: Path, name: str, current: str | None = None) -> None:
+    """Refuse a name that something in the models directory has, ignoring case, other than what goes by `current`."""
+    taken = held(root, name)
+    if taken is None or name_of(taken) == current:
+        return
+    what = "a folder" if taken.is_dir() else "something that is not a model"
+    if (taken / RECORD).is_file():
+        what = "a model"
+    raise Modeling3dError(
+        f"{taken} is already {what}, so {current or name} cannot take its name. Choose another name.",
+        "name-in-use",
+        name_of(taken),
+    )
 
 
 def _stop(target: Path, run: ModelRunRecord, name: str) -> None:
@@ -249,14 +262,27 @@ def _stop(target: Path, run: ModelRunRecord, name: str) -> None:
         time.sleep(STOP_POLL_SECONDS)
 
 
-def _move(source: Path, target: Path, doing: str) -> None:
+def move(root: Path, source: Path, target: Path, doing: str) -> None:
+    """Move a model or a folder within the models directory, making the folders it goes into."""
     try:
+        if target.parent != root:
+            make_folders(root, folders_above(name_of(target)))
         move_directory(source, target)
     except OSError as error:
         raise Modeling3dError(
             f"Could not {doing}: {error}. Close whatever has a file in {source} open, such as Blender, a file "
             "manager, or a terminal there, and try again."
         ) from None
+
+
+def name_records(old: Path, target: Path, record: ModelRecord) -> None:
+    """Name a model that moved from `old` to `target` as it is named now, in its record and its latest check."""
+    record.name = name_of(target)
+    for run in record.runs:
+        # Where each session that worked on it before runs kept their directory knows it to be, so it is told it moved.
+        run.directory = run.directory or old
+    write_record(target, record)
+    _rename_report(target)
 
 
 def _rename_report(target: Path) -> None:
@@ -266,30 +292,33 @@ def _rename_report(target: Path) -> None:
         report = ModelCheck.model_validate_json(read_atomically(path))
     except (OSError, ValueError):
         return
-    renamed = report.model_copy(update={"name": target.name, "directory": target})
+    renamed = report.model_copy(update={"name": name_of(target), "directory": target})
     write_atomically(path, renamed.model_dump_json(indent=2))
 
 
-def _follow(root: Path, name: str, new_name: str | None) -> None:
-    """Point what the models directory keeps of the model at its new name, or forget it when `new_name` is None."""
+def follow(root: Path, name: str, new_name: str | None) -> None:
+    """Point what the models directory keeps of the model, or of the folder and all in it, at its new name, or forget it
+    when `new_name` is None."""
     state = _state(root)
-    if state.last_viewed == name:
-        write_atomically(root / STATE, state.model_copy(update={"last_viewed": new_name}).model_dump_json(indent=2))
+    if state.last_viewed is not None and within(state.last_viewed, name):
+        viewed = None if new_name is None else f"{new_name}{state.last_viewed[len(name) :]}"
+        write_atomically(root / STATE, state.model_copy(update={"last_viewed": viewed}).model_dump_json(indent=2))
     try:
-        lines = read_atomically(root / IGNORES).splitlines(keepends=True)
+        lines = read_atomically(root / IGNORES).splitlines()
     except FileNotFoundError:
         return
     kept: list[str] = []
+    moved: list[str] = []
+    # In another folder, its lines go last, since those of the folder would undo them where they were.
+    elsewhere = new_name is not None and new_name.rpartition("/")[0] != name.rpartition("/")[0]
     for line in lines:
-        path = line.strip().removeprefix("!")
-        if path == f"/{name}" or path.startswith(f"/{name}/"):
-            # A model deleted is never opted in again by accident, by a new one of the same name.
-            if new_name is None:
-                continue
-            line = line.replace(f"/{name}", f"/{new_name}", 1)
-        kept.append(line)
-    if kept != lines:
-        write_atomically(root / IGNORES, "".join(kept))
+        if not within(line.strip().removeprefix("!"), f"/{name}"):
+            kept.append(line)
+        # One deleted is never opted in again by accident, by a new one of the same name.
+        elif new_name is not None:
+            (moved if elsewhere else kept).append(line.replace(f"/{name}", f"/{new_name}", 1))
+    if [*kept, *moved] != lines:
+        write_atomically(root / IGNORES, "".join(f"{line}\n" for line in [*kept, *moved]))
 
 
 def _remove_read_only(function: Callable[..., Any], path: str, error: BaseException) -> None:

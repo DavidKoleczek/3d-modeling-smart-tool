@@ -1,6 +1,7 @@
 `list-3d-models` lists the models made in a workspace, most recently updated first, with what
-state each is in, its files, and the model viewed last there. It only reads, so it is safe while
-runs are working. Use it to find a model to change, or to check on runs started elsewhere.
+state each is in, its files, the folders they are in, and the model viewed last there. It only reads,
+so it is safe while runs are working. Use it to find a model to change, or to check on runs started
+elsewhere.
 
 ```bash
 modeling-3d list-3d-models
@@ -45,7 +46,7 @@ JSON on stdout:
         "references": [],
         "resumed": false,
         "agent_provider": "claude",
-        "model": "claude-sonnet-5-5",
+        "model": "claude-sonnet-5-6",
         "reasoning_effort": "medium",
         "session_id": "5f0e...",
         "status": "done",
@@ -59,6 +60,7 @@ JSON on stdout:
       "files": ["model.py", "model.glb", "model.py.lock", "renders/front.png"]
     }
   ],
+  "folders": ["animals"],
   "last_viewed": "bear",
   "unreadable": []
 }
@@ -72,4 +74,6 @@ with `create-3d-model --name <name> --resume-session true`, which continues its 
 continues, and usually the same as `last_run`. `resumable` is whether a run on this machine can
 continue it: false without one, or when its agent provider no longer has it here, as for a model
 made on another machine, which changes with `--resume-session false` instead.
+`folders` are the folders models are organized in, those with none included. A model in one has it in
+its name, such as `animals/bear`, which is the name every command takes.
 `last_viewed` is set by `view-3d-model`, and is null when that model is gone.

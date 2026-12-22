@@ -24,7 +24,7 @@ import { useIntelligence } from "@/lib/intelligence";
 import { paneLayout, useBreakpoint } from "@/lib/layout";
 import { loadSteps } from "@/lib/steps";
 import { useModels } from "@/lib/models";
-import type { Handoff, NextRequest } from "@/lib/requests";
+import type { Handoff, NewModelStart, NextRequest } from "@/lib/requests";
 import { useShortcuts } from "@/lib/shortcuts";
 import { updateSettings, useSettings } from "@/lib/settings";
 import { counted, dimensions, type SceneStats } from "@/lib/stats";
@@ -114,7 +114,7 @@ function InWorkspace({ display }: { display: Display }) {
   const [viewMode, setViewMode] = useState<ViewMode>("3d");
   const [fits, setFits] = useState(0);
   const [stats, setStats] = useState<SceneStats | null>(null);
-  const { listing, model, error, pick, rename, remove } = useModels();
+  const { listing, model, error, pick, organize } = useModels();
   useEffect(() => void loadSteps(), []);
   // By model id, which a rename keeps, the mode the person picked, and whether they switched Continue session on or
   // off since, which the composer's requests follow. A switch holds only until the next run starts, with the id of the
@@ -168,8 +168,14 @@ function InWorkspace({ display }: { display: Display }) {
     setCreating(false);
     void pick(name);
   };
-  const startNew = (from?: string) => {
-    setRequest((before) => ({ id: before.id + 1, model: from }));
+  // Goes in the folder picked in Your models, or the one the model picked there is in, unless given another.
+  const here = useRef<string | null>(null);
+  const startNew = (start: NewModelStart = {}) => {
+    setRequest((before) => ({
+      id: before.id + 1,
+      folder: here.current ?? "",
+      ...start,
+    }));
     setCreating(true);
   };
   const picker: Picker = {
@@ -356,12 +362,14 @@ function InWorkspace({ display }: { display: Display }) {
               panes={panes}
               models={
                 <ModelList
-                  {...picker}
+                  listing={listing}
+                  selected={picker.selected}
+                  onSelect={select}
+                  onNew={startNew}
                   error={error}
                   search={search}
-                  onWorkFrom={startNew}
-                  onRename={rename}
-                  onDelete={remove}
+                  hereRef={here}
+                  organize={organize}
                 />
               }
               viewport={viewport}
@@ -392,6 +400,7 @@ function InWorkspace({ display }: { display: Display }) {
         onOpenChange={setCreating}
         request={request}
         models={models}
+        folders={listing?.folders ?? []}
         directory={listing?.directory ?? null}
         onCreated={select}
       />

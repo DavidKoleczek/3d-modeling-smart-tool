@@ -79,9 +79,10 @@ function LargeImage({
         <DialogContent
           title={title}
           subtitle={url && size?.url === url ? size.text : undefined}
+          resizable="image"
           className="sm:max-w-[min(90vw,960px)]"
         >
-          <div className="grid min-h-40 flex-1 place-items-center bg-canvas p-4">
+          <div className="flex min-h-40 flex-auto flex-col justify-center bg-canvas p-4">
             {url ? (
               <img
                 src={url}
@@ -92,10 +93,10 @@ function LargeImage({
                     text: `${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`,
                   })
                 }
-                className="mx-auto block max-h-[calc(100dvh-160px)] w-full object-contain"
+                className="block min-h-0 w-full object-contain"
               />
             ) : (
-              <p className="text-ink-muted">{missing}</p>
+              <p className="text-center text-ink-muted">{missing}</p>
             )}
           </div>
         </DialogContent>

@@ -12,9 +12,19 @@ const THUMBNAIL = 256;
 // Of the workspace shown, by model name, which another's model by the same name shares.
 const cache = new Map<string, Promise<string>>();
 
+// More than a list shows at once. Each is a few kilobytes.
+const THUMBNAILS_CACHED = 500;
+
+// By the model's id, which it keeps when it moves, so nothing is read again as models are organized.
+const thumbnails = new Map<
+  string,
+  { url: string | null; reading: Promise<string> }
+>();
+
 /** Forget the images read, for a workspace shown next. */
 export function forgetImages() {
   cache.clear();
+  thumbnails.clear();
 }
 
 /**
@@ -36,6 +46,55 @@ export async function shrinkImage(url: string): Promise<string> {
   context.imageSmoothingQuality = "high";
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/webp");
+}
+
+function thumbnailKey(id: string, path: string, built: string | null) {
+  return JSON.stringify([id, path, built]);
+}
+
+/** The thumbnail of the render at `path` of the model `id` as built at `built`, once it was read. */
+export function thumbnailRead(
+  id: string,
+  path: string,
+  built: string | null,
+): string | null {
+  return thumbnails.get(thumbnailKey(id, path, built))?.url ?? null;
+}
+
+/** Read that thumbnail, once, from the model by the name it has now. */
+export function readThumbnail(
+  id: string,
+  name: string,
+  path: string,
+  built: string | null,
+): Promise<string> {
+  const key = thumbnailKey(id, path, built);
+  const known = thumbnails.get(key);
+  if (known) {
+    return known.reading;
+  }
+  const reading = readModelFile(name, path).then((file) =>
+    shrinkImage(`data:${file.mimeType};base64,${file.base64}`),
+  );
+  const kept: { url: string | null; reading: Promise<string> } = {
+    url: null,
+    reading,
+  };
+  thumbnails.set(key, kept);
+  reading.then(
+    (url) => {
+      kept.url = url;
+    },
+    // Tried again next time, as after the model moved while it was read.
+    () => thumbnails.get(key) === kept && thumbnails.delete(key),
+  );
+  for (const old of thumbnails.keys()) {
+    if (thumbnails.size <= THUMBNAILS_CACHED) {
+      break;
+    }
+    thumbnails.delete(old);
+  }
+  return reading;
 }
 
 /** A model's image as a data URL, read once for each `version` of it, such as the build it came from. */

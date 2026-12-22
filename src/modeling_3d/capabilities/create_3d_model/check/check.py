@@ -63,6 +63,7 @@ from modeling_3d.capabilities.create_3d_model.record import (
     missing_model,
     model_names,
     models_directory,
+    name_of,
     read_atomically,
     write_atomically,
 )
@@ -1384,7 +1385,7 @@ def _report(measured: _Measured, found: dict[str, Any]) -> ModelCheck:
         results["detail-renders"] = _detail_renders(model, found["detail_renders"])
     scene = model.scene
     report = ModelCheck(
-        name=model.target.name,
+        name=name_of(model.target),
         directory=model.target,
         checked=datetime.now(UTC),
         glb_sha256=measured.sha256,

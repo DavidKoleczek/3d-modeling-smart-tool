@@ -30,7 +30,7 @@ from modeling_3d.capabilities.create_3d_model.constants import (
     TRIANGLE,
     UNASKED,
 )
-from modeling_3d.capabilities.create_3d_model.record import GUIDANCE
+from modeling_3d.capabilities.create_3d_model.record import GUIDANCE, models_root, name_of
 from modeling_3d.capabilities.create_3d_model.references import attached
 from modeling_3d.schemas import BPY_REQUIREMENT, ModelMode, ModelRunRecord, NotGiven
 
@@ -78,9 +78,9 @@ def prompt(
         mode=instructions,
         budgets=budgets,
         directory=target,
-        name=target.name,
+        name=name_of(target),
         workspace=workspace,
-        guidance=_guidance(target.parent),
+        guidance=_guidance(models_root(target)),
         bpy=BPY_REQUIREMENT,
         references=listed(run.references, REFERENCES),
         existing=existing,
@@ -101,7 +101,8 @@ def _moved(resumed: ModelRunRecord, target: Path, workspace: Path) -> str:
     # exactly, though Windows paths that differ only in case are equal.
     if resumed.directory is None or str(resumed.directory) == str(target):
         return ""
-    moved = MOVED.format(old=resumed.directory.name, name=target.name, directory=target, workspace=workspace)
+    old, name = name_of(resumed.directory), name_of(target)
+    moved = MOVED.format(old=old, name=name, directory=target, workspace=workspace)
     return f"{moved}\n\n"
 
 

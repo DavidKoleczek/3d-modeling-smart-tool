@@ -199,11 +199,13 @@ class FileDialog:
         self.files: list[Path] = []
         self.folder: Path | None = None
         self.shown: list[Path] = []
+        self.must_exist: list[bool] = []
 
     def choose(self, directory: Path, title: str, instead: str) -> list[Path]:
         self.shown.append(directory)
         return list(self.files)
 
-    def choose_folder(self, directory: Path, title: str, instead: str) -> Path | None:
+    def choose_folder(self, directory: Path, title: str, instead: str, must_exist: bool = True) -> Path | None:
         self.shown.append(directory)
+        self.must_exist.append(must_exist)
         return self.folder

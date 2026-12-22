@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import {
   chooseAppWorkspace,
-  createAppWorkspace,
   forgetAppWorkspace,
   onWorkspaceLost,
   openAppWorkspace,
@@ -104,34 +103,18 @@ export function openWorkspace(path: string): Promise<boolean> {
   return switchTo(() => openAppWorkspace(path));
 }
 
-/** Make the folder `name` in `parent` as a new workspace, and switch the app to it; resolves with whether it did. */
-export function createWorkspace(
-  name: string,
-  parent: string,
-): Promise<boolean> {
-  return switchTo(() => createAppWorkspace(name, parent));
-}
-
-/** Ask the person for a workspace in their folder dialog, and switch to it; resolves with whether it did. */
-export async function chooseWorkspace(): Promise<boolean> {
+/**
+ * Ask the person for a workspace in their folder dialog, and switch to it; resolves with whether it did. With `isNew`
+ * the dialog is for a new one, whose folder they pick or make there.
+ */
+export async function chooseWorkspace(isNew = false): Promise<boolean> {
   set({ error: null });
   try {
-    const path = await chooseAppWorkspace();
+    const path = await chooseAppWorkspace(isNew);
     return path !== null && (await openWorkspace(path));
   } catch (cause) {
     set({ error: describe(cause) });
     return false;
-  }
-}
-
-/** Ask the person for the folder to make a new workspace in, in their folder dialog; null if they cancel. */
-export async function chooseFolderForNew(): Promise<string | null> {
-  set({ error: null });
-  try {
-    return await chooseAppWorkspace(true);
-  } catch (cause) {
-    set({ error: describe(cause) });
-    return null;
   }
 }
 

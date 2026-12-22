@@ -15,6 +15,8 @@ const SHORTCUTS: [string[], string][] = [
   [["]"], "Activity"],
   [["N"], "New model"],
   [["/"], "Search models"],
+  [["F2"], "Rename what is picked in Your models"],
+  [["Delete"], "Delete what is picked in Your models"],
   [["?"], "This list"],
   [["Esc"], "Close, or stop marking"],
 ];

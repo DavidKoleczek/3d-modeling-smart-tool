@@ -9,7 +9,7 @@ import {
 import { ResizeHandle } from "@/components/ui/resizable";
 import type { AppLayout, PaneLayout } from "@/lib/api";
 
-const MODELS = { min: 200, max: 360, default: 248 };
+const MODELS = { min: 200, default: 272 };
 const VIEWPORT_MIN = 360;
 const ACTIVITY_WIDE = { min: 320, max: "45%", default: 400 };
 const ACTIVITY_MEDIUM = { min: 300, default: 0.42 };
@@ -45,7 +45,7 @@ function startingLayout(
 
 /**
  * The viewport between Your models and Activity, each resizable and collapsible; at medium widths, the viewport and
- * Activity alone. The viewport never goes below 360px.
+ * Activity alone. Your models opens as far as the person drags it, up to what leaves the viewport its 360px.
  */
 export function Panes({
   wide,
@@ -97,7 +97,6 @@ export function Panes({
             collapsible
             collapsedSize={0}
             minSize={MODELS.min}
-            maxSize={MODELS.max}
             defaultSize={MODELS.default}
             groupResizeBehavior="preserve-pixel-size"
             className="h-full"

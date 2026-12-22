@@ -42,8 +42,8 @@ OPEN_APP = Tool(
 )
 LIST_MODELS = Tool(
     name="list_3d_models",
-    description="The models in the app's workspace, newest first, with their state, and the one viewed last. Called "
-    "by the view.",
+    description="The models in the app's workspace, newest first, with their state, the folders they are in, and the "
+    "one viewed last. Called by the view.",
     input_schema={"type": "object", "properties": {**SHOWN}},
     _meta=APP_ONLY,
 )
@@ -56,8 +56,9 @@ VIEW_MODEL = Tool(
 )
 RENAME_MODEL = Tool(
     name="rename_3d_model",
-    description="Rename a model in the app's workspace: its folder, the records that name it, and the person's pins "
-    "of it, and return its summary under the new name. Called by the view.",
+    description="Rename a model in the app's workspace, or move it to another folder, by the path in its new name: "
+    "its directory, the records that name it, and the person's pins of it. Return its summary under the new name. "
+    "Called by the view.",
     input_schema={
         "type": "object",
         "properties": {"name": {"type": "string"}, "new_name": {"type": "string"}, **SHOWN},
@@ -70,6 +71,46 @@ DELETE_MODEL = Tool(
     description="Delete a model in the app's workspace and everything in its folder, for good, stopping a run working "
     "on it first. Called by the view.",
     input_schema={"type": "object", "properties": {"name": {"type": "string"}, **SHOWN}, "required": ["name"]},
+    _meta=APP_ONLY,
+)
+CREATE_FOLDER = Tool(
+    name="create_folder",
+    description="Make a folder to organize the models in the app's workspace in, and any above it, and return its name. "
+    "Called by the view.",
+    input_schema={
+        "type": "object",
+        "properties": {"name": {"type": "string", "description": "Such as `props` or `props/kitchen`"}, **SHOWN},
+        "required": ["name"],
+    },
+    _meta=APP_ONLY,
+)
+MOVE_FOLDER = Tool(
+    name="move_folder",
+    description="Give a folder of models in the app's workspace another name, which moves everything in it, and return "
+    "that name. Fails while a run works on a model in it. Called by the view.",
+    input_schema={
+        "type": "object",
+        "properties": {"name": {"type": "string"}, "new_name": {"type": "string"}, **SHOWN},
+        "required": ["name", "new_name"],
+    },
+    _meta=APP_ONLY,
+)
+DELETE_FOLDER = Tool(
+    name="delete_folder",
+    description="Delete a folder in the app's workspace and every model in it, for good, stopping the runs working on "
+    "them first, and return in `left` any other files in it, which stay. Called by the view.",
+    input_schema={"type": "object", "properties": {"name": {"type": "string"}, **SHOWN}, "required": ["name"]},
+    _meta=APP_ONLY,
+)
+SAVE_CLOSED_FOLDERS = Tool(
+    name="save_closed_folders",
+    description="Keep which folders of models the person closed in the app's workspace, replacing those kept before, "
+    "and return them. Called by the view.",
+    input_schema={
+        "type": "object",
+        "properties": {"folders": {"type": "array", "items": {"type": "string"}}, **SHOWN},
+        "required": ["folders"],
+    },
     _meta=APP_ONLY,
 )
 # What every request that starts a run on a model takes, whatever its mode.
@@ -313,13 +354,13 @@ READ_FOLDERS = Tool(
 )
 OPEN_FOLDER = Tool(
     name="open_app_folder",
-    description="Open the folder of the person's settings, the app's workspace, its models, or one model in their file "
-    "manager. Called by the view.",
+    description="Open the folder of the person's settings, the app's workspace, its models, one model, or a folder of "
+    "models in their file manager. Called by the view.",
     input_schema={
         "type": "object",
         "properties": {
-            "folder": {"type": "string", "enum": ["settings", "workspace", "models", "model"]},
-            "name": {"type": "string", "description": "The model, for `model`"},
+            "folder": {"type": "string", "enum": ["settings", "workspace", "models", "model", "model-folder"]},
+            "name": {"type": "string", "description": "The model, for `model`, or the folder, for `model-folder`"},
             **SHOWN,
         },
         "required": ["folder"],
@@ -351,34 +392,16 @@ OPEN_WORKSPACE = Tool(
 )
 CHOOSE_WORKSPACE = Tool(
     name="choose_app_workspace",
-    description="Ask the person in their platform's folder dialog for a workspace, or for the folder to make a new "
-    "one in, opened where `read_app_workspaces` makes one by default, and return its path, or null when they "
-    "cancel. Called by the view, to open it or make one there.",
+    description="Ask the person in their platform's folder dialog for a workspace, opened beside the one shown or "
+    "opened last, and return its path, or null when they cancel. Called by the view, to open it.",
     input_schema={
         "type": "object",
         "properties": {
-            "parent": {
+            "new": {
                 "type": "boolean",
-                "description": "True to ask for the folder a new workspace is made in, rather than a workspace",
+                "description": "True to ask for a folder for a new workspace, which is made when it is not there yet",
             }
         },
-    },
-    _meta=APP_ONLY,
-)
-CREATE_WORKSPACE = Tool(
-    name="create_app_workspace",
-    description="Make a new folder for a workspace, `name` in `parent`, show it, keep it as the one opened last, and "
-    "return what `read_app_workspaces` does. A name already taken in `parent` fails. Called by the view.",
-    input_schema={
-        "type": "object",
-        "properties": {
-            "name": {"type": "string", "description": "The new folder's name"},
-            "parent": {
-                "type": "string",
-                "description": "The folder to make it in, such as `new_in` from `read_app_workspaces`",
-            },
-        },
-        "required": ["name", "parent"],
     },
     _meta=APP_ONLY,
 )
@@ -462,11 +485,16 @@ SAVE_PINS = Tool(
 )
 LIST_FOLDER = Tool(
     name="list_reference_folder",
-    description="What is in a folder the person pinned to show its files: its folders, then its files, each by name, "
-    "leaving out hidden ones, at most 500. Called by the view.",
+    description="The files in a folder the person pinned to show its files, and in the folders in it: those in a "
+    "folder by name, then each folder in it the same way, leaving out hidden ones and tool caches. A page of at most "
+    "500 comes at a time, with where the next starts in `after`, null for the last. Called by the view.",
     input_schema={
         "type": "object",
-        "properties": {"path": {"type": "string", "description": "The pinned folder's path"}, **SHOWN},
+        "properties": {
+            "path": {"type": "string", "description": "The pinned folder's path"},
+            "after": {"type": "string", "description": "The `after` of the page before; left out for the first"},
+            **SHOWN,
+        },
         "required": ["path"],
     },
     _meta=APP_ONLY,
@@ -573,6 +601,10 @@ VIEW_TOOLS = [
     VIEW_MODEL,
     RENAME_MODEL,
     DELETE_MODEL,
+    CREATE_FOLDER,
+    MOVE_FOLDER,
+    DELETE_FOLDER,
+    SAVE_CLOSED_FOLDERS,
     CREATE_MODEL,
     RIG_MODEL,
     COLOR_MODEL,
@@ -595,7 +627,6 @@ VIEW_TOOLS = [
     READ_WORKSPACES,
     OPEN_WORKSPACE,
     CHOOSE_WORKSPACE,
-    CREATE_WORKSPACE,
     FORGET_WORKSPACE,
     CHOOSE_FILES,
     STAGE_FILES,

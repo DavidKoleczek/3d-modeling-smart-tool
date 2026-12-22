@@ -385,8 +385,11 @@ def test_renaming_a_model_moves_it_with_what_names_it_and_leaves_its_history(wor
     [
         ("../wolf", "invalid-name", "cannot name a model"),
         (".hidden", "invalid-name", "cannot name a model"),
-        ("Fox", "name-in-use", "is already another model"),
-        ("NOTES", "name-in-use", "is already something that is not a model"),
+        ("notes/../../wolf", "invalid-name", "cannot name a model"),
+        ("a zoo/wolf", "invalid-name", "cannot name a model"),
+        ("Fox/wolf", "invalid-name", "a model cannot hold others"),
+        ("Fox", "name-in-use", "is already a model"),
+        ("NOTES", "name-in-use", "is already a folder"),
     ],
 )
 def test_a_name_the_tool_would_not_give_or_one_held_ignoring_case_is_refused_with_nothing_changed(

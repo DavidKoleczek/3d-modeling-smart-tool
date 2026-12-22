@@ -21,7 +21,8 @@ fresh session is told to read it, and the request decides over it.
 
 A models directory the tool makes gets a `.gitignore` of its own, which commits only `AGENTS.md`
 and each opted-in model's `model.json`, `model.py`, `validate.py`, and `README.md`. Opt a model
-in with a line like `!/bear/` in it. A directory that already holds models is left as it is.
+in with a line like `!/bear/` in it, or `!/animals/bear/` for one in a folder, after the lines the tool
+keeps there for the folder. A directory that already holds models is left as it is.
 
 Blender comes from PyPI through uv, so no Blender install is needed. The first build downloads it,
 about 340 MB, into uv's cache. Building runs on Windows, Linux x64, and macOS on Apple silicon.
@@ -127,7 +128,9 @@ budgets when they are left out, and `none` removes one.
 
 - `PROMPT`: what to build, or what to change.
 - `--name NAME`: required. The model's name, which its directory takes. A model by that name in
-  the workspace is changed; any other name creates one. Letters, digits, `.`, `_`, and `-`.
+  the workspace is changed; any other name creates one. Letters, digits, `.`, `_`, and `-`, starting
+  with a letter or digit. One in a folder has the folder first, such as `animals/bear`, and a folder
+  that is not there is made.
 - `--workspace DIR`: the top-level directory of the project, where the agent runs and whose
   `.modeling-3d` holds the models; the working directory when omitted.
 - `--reference PATH`: a file or folder to work from, repeatable: an image, a model, another
@@ -140,8 +143,8 @@ budgets when they are left out, and `none` removes one.
   to continue its last one, or the id of one of its sessions. See Changing a model.
 - `--agent-provider P`: `codex` or `claude`. All four modes default to `codex` when installed,
   otherwise `claude`. Continuing a session uses its own agent provider.
-- `--model M`: the agent provider's default when omitted, `gpt-6.3-astra` for `codex`.
-  `list-intelligence-models` lists the ones to pick from.
+- `--model M`: the agent provider's default when omitted, `gpt-6.3-astra` for `codex` and
+  `claude-opus-5-6` for `claude`. `list-intelligence-models` lists the ones to pick from.
 - `--reasoning-effort E`: `low`, `medium`, `high`, `xhigh` (the default), or `max`. Codex
   models also take `ultra`, and `gpt-6.3-astra` takes `persistent` for long tasks.
   `list-intelligence-models` lists each model's efforts.

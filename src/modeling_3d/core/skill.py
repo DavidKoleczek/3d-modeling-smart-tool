@@ -66,7 +66,7 @@ CAPABILITIES = (
     ),
     Capability(
         "list-3d-models",
-        "List the models in a workspace, newest first, with their state and the one viewed last; prints JSON.",
+        "List the models in a workspace, newest first, with their state, folders, and the one viewed last; prints JSON.",
         model_backed=False,
         skill="capabilities/create_3d_model/skills/skill_list_3d_models.md",
     ),
@@ -90,7 +90,7 @@ CAPABILITIES = (
     ),
     Capability(
         "rename-3d-model",
-        "Rename a model: its directory, the records that name it, and the app's pins of it; prints its summary as JSON.",
+        "Rename a model or move it to another folder, with the records that name it; prints its summary as JSON.",
         model_backed=False,
         skill="capabilities/create_3d_model/skills/skill_rename_3d_model.md",
     ),
@@ -99,6 +99,24 @@ CAPABILITIES = (
         "Delete a model and everything in its directory, for good, stopping a run working on it first.",
         model_backed=False,
         skill="capabilities/create_3d_model/skills/skill_delete_3d_model.md",
+    ),
+    Capability(
+        "create-folder",
+        "Make a folder to organize a workspace's models in; prints its name.",
+        model_backed=False,
+        skill="capabilities/create_3d_model/skills/skill_create_folder.md",
+    ),
+    Capability(
+        "move-folder",
+        "Rename a folder of models, or move it into another, with everything in it; prints its new name.",
+        model_backed=False,
+        skill="capabilities/create_3d_model/skills/skill_move_folder.md",
+    ),
+    Capability(
+        "delete-folder",
+        "Delete a folder and every model in it, for good, stopping the runs working on them first.",
+        model_backed=False,
+        skill="capabilities/create_3d_model/skills/skill_delete_folder.md",
     ),
     Capability(
         "list-intelligence-models",

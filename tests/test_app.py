@@ -24,6 +24,7 @@ import pytest
 
 from modeling_3d import lib
 from modeling_3d.capabilities.app import folders, mcp_server
+from modeling_3d.capabilities.app import pins as pins_module
 from modeling_3d.capabilities.app import server as server_module
 from modeling_3d.capabilities.app.folders import choose_files, choose_folder
 from modeling_3d.capabilities.create_3d_model import constants, create, intelligence_models
@@ -240,10 +241,11 @@ async def test_the_view_rigs_a_model_as_the_app_to_its_own_budgets(
 ) -> None:
     model_in(tmp_path, "bear", references=[], max_triangles=2000, max_draw_calls=2, screen_size=(40, 240))
     app_server = open_app(workspace=tmp_path)
-    monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("builds"))
+    monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("waits_for_steering"))
 
     async with Client(f"{app_server.open().url}/mcp") as client:
         rigged = await client.call_tool("rig_3d_model", {"name": "bear", "reasoning_effort": "high"})
+        await client.call_tool("steer_3d_model", {"name": "bear", "message": "Go on."})
         told = await activity_until(client, "bear", 1)
 
     assert ModelSummary.model_validate(rigged.structured_content).status == "running"
@@ -542,6 +544,7 @@ async def test_the_view_keeps_the_person_s_settings_in_their_config_directory_fo
         },
         dimensions=True,
         wide=AppLayout(activity=PaneLayout(size=420), models=PaneLayout(open=False)),
+        models_sort="latest",
     )
 
     async with Client(f"{toys.open().url}/mcp") as client:
@@ -787,14 +790,20 @@ async def test_what_was_sent_or_given_to_a_model_is_used_before_newest_first_and
     assert capped.used[0].path == pictures / "00.png"
 
 
-async def test_pinned_folders_list_what_is_in_them_and_only_the_library_s_images_can_be_read(
-    open_app: Callable[..., lib.AppServer], tmp_path: Path
+async def test_pinned_folders_list_what_is_in_them_and_their_folders_and_only_the_library_s_images_can_be_read(
+    open_app: Callable[..., lib.AppServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pictures = tmp_path / "pictures"
-    (pictures / "sketches").mkdir(parents=True)
+    (pictures / "sketches" / "ink").mkdir(parents=True)
     (pictures / ".cache").mkdir()
+    (pictures / "node_modules").mkdir()
     (pictures / "Fox.png").write_bytes(b"fox-bytes")
-    (pictures / "bear.png").write_bytes(b"bear-bytes")
+    (pictures / "bear 10.png").write_bytes(b"bear-bytes")
+    (pictures / "bear 2.png").write_bytes(b"bear-bytes")
+    (pictures / ".cache" / "hidden.png").write_bytes(b"hidden-bytes")
+    (pictures / "node_modules" / "logo.png").write_bytes(b"logo-bytes")
+    (pictures / "sketches" / "ink" / "owl.png").write_bytes(b"owl-bytes")
+    (pictures / "sketches" / "cub.glb").write_bytes(b"cub-bytes")
     (tmp_path / "away.png").write_bytes(b"away-bytes")
     bear = model_in(tmp_path / "project", "bear", references=["references/bear.png"])
     (bear / "references").mkdir()
@@ -809,13 +818,35 @@ async def test_pinned_folders_list_what_is_in_them_and_only_the_library_s_images
         await client.call_tool("save_app_pins", {"pins": pins})
         listed = await client.call_tool("list_reference_folder", {"path": str(pictures)})
         unlisted = await client.call_tool("list_reference_folder", {"path": str(tmp_path)})
+        monkeypatch.setattr(pins_module, "FOLDER_ENTRIES", 2)
+        paged: list[str] = []
+        after: dict[str, str] = {}
+        while True:
+            page = await client.call_tool("list_reference_folder", {"path": str(pictures), **after})
+            paged += [entry["name"] for entry in page.structured_content["entries"]]
+            if page.structured_content["after"] is None:
+                break
+            after = {"after": page.structured_content["after"]}
+        owl = (await client.read_resource(uri(pictures / "sketches" / "ink" / "owl.png"))).contents[0]
+        with pytest.raises(MCPError):
+            await client.read_resource(uri(pictures / ".." / "away.png"))
         fox = (await client.read_resource(uri(pictures / "Fox.png"))).contents[0]
         given = (await client.read_resource(uri(bear / "references" / "bear.png"))).contents[0]
         with pytest.raises(MCPError) as refused:
             await client.read_resource(uri(tmp_path / "away.png"))
 
-    entries = [(entry["name"], entry["kind"]) for entry in listed.structured_content["entries"]]
-    assert entries == [("sketches", "folder"), ("bear.png", "file"), ("Fox.png", "file")]
+    entries = [(entry["folder"], entry["name"]) for entry in listed.structured_content["entries"]]
+    assert entries == [
+        ("", "bear 2.png"),
+        ("", "bear 10.png"),
+        ("", "Fox.png"),
+        ("sketches", "cub.glb"),
+        ("sketches/ink", "owl.png"),
+    ]
+    assert listed.structured_content["after"] is None
+    assert paged == [name for _, name in entries]
+    assert isinstance(owl, BlobResourceContents)
+    assert base64.b64decode(owl.blob) == b"owl-bytes"
     assert "is not a folder pinned to show its files" in text_of(unlisted)
     assert isinstance(fox, BlobResourceContents)
     assert base64.b64decode(fox.blob) == b"fox-bytes"
@@ -930,6 +961,65 @@ def test_renaming_or_deleting_a_model_moves_or_drops_the_person_s_pins_of_it_and
     ).model_dump(exclude={"pins"})
 
 
+async def test_the_view_organizes_models_in_folders_which_the_person_s_pins_and_closed_folders_follow(
+    open_app: Callable[..., lib.AppServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bear = model_in(tmp_path, "bear", references=["references/bear.png"])
+    (bear / "references").mkdir()
+    (bear / "references" / "bear.png").write_bytes(b"given-bytes")
+    root = tmp_path / ".modeling-3d"
+    released = threading.Event()
+
+    def held_check(name: str, workspace: Path) -> ModelCheck:
+        released.wait(TIMEOUT_SECONDS)
+        raise Modeling3dError(f"The check of {name} was stopped.")
+
+    monkeypatch.setattr(check, "check_3d_model", held_check)
+    monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", 0)
+    app_server = open_app(workspace=tmp_path)
+
+    async def library() -> AppLibrary:
+        return AppLibrary.model_validate((await client.call_tool("read_app_library", {})).structured_content)
+
+    async with Client(f"{app_server.open().url}/mcp") as client:
+        await client.call_tool("save_app_pins", {"pins": {"references": [{"path": str(bear), "kind": "model"}]}})
+        made = await client.call_tool("create_folder", {"name": "animals/arctic"})
+        await client.call_tool("save_closed_folders", {"folders": ["animals", "animals/arctic"]})
+        placed = await client.call_tool("rename_3d_model", {"name": "bear", "new_name": "animals/arctic/bear"})
+        moved = await client.call_tool("move_folder", {"name": "animals", "new_name": "zoo"})
+        listing = ModelListing.model_validate((await client.call_tool("list_3d_models", {})).structured_content)
+        followed = await library()
+        glb = (await client.read_resource("modeling-3d://models/zoo%2Farctic%2Fbear/model.glb")).contents[0]
+        copied = quote(str(root / "zoo" / "arctic" / "bear" / "references" / "bear.png"), safe="")
+        given = (await client.read_resource(f"modeling-3d://references/{copied}")).contents[0]
+        await client.call_tool("check_3d_model", {"name": "zoo/arctic/bear"})
+        held = [
+            await client.call_tool("move_folder", {"name": "zoo", "new_name": "animals"}),
+            await client.call_tool("delete_folder", {"name": "zoo"}),
+        ]
+        released.set()
+        monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
+        await client.call_tool("check_3d_model", {"name": "zoo/arctic/bear"})
+        (root / "zoo" / "notes.txt").write_text("", encoding="utf-8")
+        left = await client.call_tool("delete_folder", {"name": "zoo"})
+        after = await library()
+
+    assert made.structured_content == {"name": "animals/arctic"}
+    assert ModelSummary.model_validate(placed.structured_content).name == "animals/arctic/bear"
+    assert moved.structured_content == {"name": "zoo"}
+    assert ([model.name for model in listing.models], listing.folders) == (["zoo/arctic/bear"], ["zoo", "zoo/arctic"])
+    assert [pin.path for pin in followed.references] == [root / "zoo" / "arctic" / "bear"]
+    assert followed.closed_folders == ["zoo", "zoo/arctic"]
+    assert isinstance(glb, BlobResourceContents)
+    assert base64.b64decode(glb.blob) == b"glTF-bytes"
+    assert isinstance(given, BlobResourceContents)
+    assert base64.b64decode(given.blob) == b"given-bytes"
+    for refused in held:
+        assert refused.structured_content == {"reason": "model-busy", "model": "zoo/arctic/bear"}
+    assert left.structured_content == {"left": ["zoo/notes.txt"]}
+    assert (after.references, after.used) == ([], [])
+
+
 async def test_the_view_names_and_opens_the_folders_where_the_app_keeps_things(
     open_app: Callable[..., lib.AppServer], tmp_path: Path, config_directory: Path, opened_folders: list[Path]
 ) -> None:
@@ -942,6 +1032,9 @@ async def test_the_view_names_and_opens_the_folders_where_the_app_keeps_things(
             result = await client.call_tool("open_app_folder", {"folder": folder})
             assert not result.is_error, text_of(result)
         named = await client.call_tool("open_app_folder", {"folder": "model", "name": "bear"})
+        await client.call_tool("create_folder", {"name": "animals"})
+        await client.call_tool("open_app_folder", {"folder": "model-folder", "name": "animals"})
+        gone = await client.call_tool("open_app_folder", {"folder": "model-folder", "name": "../animals"})
         missing = await client.call_tool("open_app_folder", {"folder": "model", "name": "fox"})
         unnamed = await client.call_tool("open_app_folder", {"folder": "model"})
 
@@ -950,10 +1043,12 @@ async def test_the_view_names_and_opens_the_folders_where_the_app_keeps_things(
         settings=config_directory / "modeling-3d", workspace=workspace, models=workspace / ".modeling-3d"
     )
     assert not named.is_error, text_of(named)
-    assert opened_folders == [config_directory / "modeling-3d", workspace, workspace / ".modeling-3d", bear.resolve()]
+    models = workspace / ".modeling-3d"
+    assert opened_folders == [config_directory / "modeling-3d", workspace, models, bear.resolve(), models / "animals"]
+    assert gone.structured_content == {"reason": "no-such-folder", "model": "../animals"}
     assert missing.structured_content == {"reason": "no-such-model", "model": "fox"}
     assert "The models there: bear." in text_of(missing)
-    assert "Pass `settings`, `workspace`, `models`, or `model` with the model's `name`." in text_of(unnamed)
+    assert "Pass `settings`, `workspace`, `models`, or `model` or `model-folder` with its `name`." in text_of(unnamed)
 
 
 async def test_with_no_workspace_given_the_app_opens_on_the_last_one_opened_that_is_still_a_folder_or_on_none(
@@ -986,7 +1081,6 @@ async def test_with_no_workspace_given_the_app_opens_on_the_last_one_opened_that
     assert AppWorkspaces.model_validate(workspaces.structured_content) == AppWorkspaces(
         current=None,
         recent=[RecentWorkspace(path=second, missing=True), RecentWorkspace(path=first, missing=True)],
-        new_in=second.parent,
     )
     assert listed.structured_content == {"reason": "no-workspace", "model": None}
     assert "The app shows no workspace yet." in text_of(listed)
@@ -1080,39 +1174,35 @@ async def test_a_workspace_chosen_in_the_folder_dialog_comes_back_by_path_and_a_
     assert "`modeling-3d app --workspace <folder>`" in text_of(unshown)
 
 
-async def test_a_new_workspace_is_a_folder_made_where_asked_and_opened_and_one_that_cannot_be_is_refused(
+async def test_a_folder_for_a_new_workspace_may_be_one_named_in_the_dialog_which_is_made(
     open_app: Callable[..., lib.AppServer], tmp_path: Path, file_dialog: FileDialog
 ) -> None:
     projects = tmp_path / "projects"
     app_server = open_app(workspace=projects / "garden")
-    garden = app_server.workspace
     (projects / "notes.txt").write_text("", encoding="utf-8")
-    file_dialog.folder = tmp_path / "elsewhere"
 
     async with Client(f"{app_server.open().url}/mcp") as client:
-        before = AppWorkspaces.model_validate((await client.call_tool("read_app_workspaces", {})).structured_content)
-        chosen = await client.call_tool("choose_app_workspace", {"parent": True})
-        made = await client.call_tool("create_app_workspace", {"name": " harbor ", "parent": str(before.new_in)})
-        refused = [
-            await client.call_tool("create_app_workspace", {"name": name, "parent": str(before.new_in)})
-            for name in ("garden", "notes.txt", "a/b", "..", "")
-        ]
-        nowhere = await client.call_tool("create_app_workspace", {"name": "dock", "parent": str(tmp_path / "gone")})
+        file_dialog.folder = projects / "harbor"
+        made = await client.call_tool("choose_app_workspace", {"new": True})
+        still = app_server.workspace
+        file_dialog.folder = projects / "garden"
+        there = await client.call_tool("choose_app_workspace", {"new": True})
+        file_dialog.folder = projects / "notes.txt"
+        refused = await client.call_tool("choose_app_workspace", {"new": True})
+        file_dialog.folder = None
+        cancelled = await client.call_tool("choose_app_workspace", {"new": True})
+        opened = await client.call_tool("open_app_workspace", made.structured_content)
 
     harbor = (projects / "harbor").resolve()
-    workspaces = AppWorkspaces.model_validate(made.structured_content)
-    assert before.new_in == projects.resolve()
-    assert chosen.structured_content == {"path": str((tmp_path / "elsewhere").resolve())}
-    assert file_dialog.shown == [projects.resolve()]
-    assert (workspaces.current, app_server.workspace) == (harbor, harbor)
-    assert [workspace.path for workspace in workspaces.recent] == [harbor, garden]
+    assert made.structured_content == {"path": str(harbor)}
+    assert still == (projects / "garden").resolve()
+    assert there.structured_content == {"path": str((projects / "garden").resolve())}
+    assert "Could not make" in text_of(refused)
+    assert cancelled.structured_content == {"path": None}
+    assert file_dialog.shown == [projects.resolve()] * 4
+    assert file_dialog.must_exist == [False] * 4
+    assert AppWorkspaces.model_validate(opened.structured_content).current == app_server.workspace == harbor
     assert list(harbor.iterdir()) == []
-    assert "already exists. Open it with Open Workspace, or choose another name." in text_of(refused[0])
-    assert "already exists" in text_of(refused[1])
-    assert all("is not a folder's name" in text_of(result) for result in refused[2:])
-    assert "is not a folder, so no workspace can be made in it" in text_of(nowhere)
-    assert sorted(path.name for path in projects.iterdir()) == ["garden", "harbor", "notes.txt"]
-    assert not (tmp_path / "gone").exists()
 
 
 async def test_every_app_offers_the_workspaces_the_others_opened_too(
@@ -1175,9 +1265,7 @@ async def test_a_workspace_removed_while_the_app_shows_it_is_refused_and_not_mad
         )
         forgotten = await client.call_tool("forget_app_workspace", {"path": str(garden)})
 
-    assert AppWorkspaces.model_validate(forgotten.structured_content) == AppWorkspaces(
-        current=None, recent=[], new_in=garden.resolve().parent
-    )
+    assert AppWorkspaces.model_validate(forgotten.structured_content) == AppWorkspaces(current=None, recent=[])
     for refused in (listed, pinned, opened):
         assert refused.structured_content == {"reason": "no-such-workspace", "model": None}
     assert f"The workspace {garden.resolve()} is no longer a folder." in text_of(pinned)

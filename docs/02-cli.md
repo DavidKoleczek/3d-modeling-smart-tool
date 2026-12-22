@@ -154,7 +154,7 @@ modeling-3d view-3d-model --name <name> [--workspace <dir>]
 modeling-3d rename-3d-model --name <name> --new-name <new-name> [--workspace <dir>]
 ```
 
-`lib.rename_3d_model()`, the model's summary under its new name printed as JSON. Exits 1 when there is no model by that name, the new name is not one the tool gives or is held, or a run is working on the model.
+`lib.rename_3d_model()`, the model's summary under its new name printed as JSON. A new name with a folder before it, such as `animals/bear`, moves the model there. Exits 1 when there is no model by that name, the new name is not one the tool gives or is held, or a run is working on the model.
 
 ## modeling-3d delete-3d-model
 
@@ -163,6 +163,30 @@ modeling-3d delete-3d-model --name <name> [--workspace <dir>]
 ```
 
 `lib.delete_3d_model()`, which stops a run working on the model first. Prints nothing; exits 1 when there is no model by that name, or its run has not ended in time.
+
+## modeling-3d create-folder
+
+```bash
+modeling-3d create-folder --name <name> [--workspace <dir>]
+```
+
+`lib.create_folder()`, the folder's name printed. Exits 1 when the name is not one the tool gives or is held.
+
+## modeling-3d move-folder
+
+```bash
+modeling-3d move-folder --name <name> --new-name <new-name> [--workspace <dir>]
+```
+
+`lib.move_folder()`, the folder's new name printed. Exits 1 when there is no folder by that name, the new name is not one the tool gives or is held, or a run is working on a model in the folder.
+
+## modeling-3d delete-folder
+
+```bash
+modeling-3d delete-folder --name <name> [--workspace <dir>]
+```
+
+`lib.delete_folder()`, which stops a run working on a model in the folder first. Prints the path of each file it left, a line each, and nothing when the folder is gone. Exits 1 when there is no folder by that name, or a run has not ended in time.
 
 ## modeling-3d list-intelligence-models
 

@@ -556,7 +556,7 @@ def list_3d_models(
         ),
     ] = None,
 ) -> None:
-    """List the models in a workspace, newest first, with their state, printed as JSON. Deterministic."""
+    """List the models in a workspace, newest first, with their state and folders, as JSON. Deterministic."""
     typer.echo(lib.list_3d_models(workspace=workspace).model_dump_json(indent=2))
 
 
@@ -615,7 +615,10 @@ def view_3d_model(
 @app.command()
 def rename_3d_model(
     name: Annotated[str, typer.Option("--name", help="The model to rename.")],
-    new_name: Annotated[str, typer.Option("--new-name", help="Its new name, which its directory takes.")],
+    new_name: Annotated[
+        str,
+        typer.Option("--new-name", help="Its new name, which its directory takes, after the folders it goes in."),
+    ],
     workspace: Annotated[
         Path | None,
         typer.Option(
@@ -624,7 +627,7 @@ def rename_3d_model(
         ),
     ] = None,
 ) -> None:
-    """Rename a model, its directory and what names it, printing its summary as JSON. Deterministic."""
+    """Rename a model, or move it to another folder, printing its summary as JSON. Deterministic."""
     typer.echo(lib.rename_3d_model(name=name, new_name=new_name, workspace=workspace).model_dump_json(indent=2))
 
 
@@ -641,6 +644,55 @@ def delete_3d_model(
 ) -> None:
     """Delete a model and everything in its directory, stopping a run working on it first. Deterministic."""
     lib.delete_3d_model(name=name, workspace=workspace)
+
+
+@app.command()
+def create_folder(
+    name: Annotated[str, typer.Option("--name", help="The folder to make, such as animals or animals/arctic.")],
+    workspace: Annotated[
+        Path | None,
+        typer.Option(
+            "--workspace",
+            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
+        ),
+    ] = None,
+) -> None:
+    """Make a folder to organize models in, printing its name. Deterministic."""
+    typer.echo(lib.create_folder(name=name, workspace=workspace))
+
+
+@app.command()
+def move_folder(
+    name: Annotated[str, typer.Option("--name", help="The folder to rename or move.")],
+    new_name: Annotated[
+        str, typer.Option("--new-name", help="Its new name, after the folders it goes in, such as zoo/animals.")
+    ],
+    workspace: Annotated[
+        Path | None,
+        typer.Option(
+            "--workspace",
+            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
+        ),
+    ] = None,
+) -> None:
+    """Rename or move a folder with the models in it, printing its new name. Deterministic."""
+    typer.echo(lib.move_folder(name=name, new_name=new_name, workspace=workspace))
+
+
+@app.command()
+def delete_folder(
+    name: Annotated[str, typer.Option("--name", help="The folder to delete.")],
+    workspace: Annotated[
+        Path | None,
+        typer.Option(
+            "--workspace",
+            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
+        ),
+    ] = None,
+) -> None:
+    """Delete a folder and every model in it, printing each other file left in it. Deterministic."""
+    for left in lib.delete_folder(name=name, workspace=workspace):
+        typer.echo(left)
 
 
 @app.command()

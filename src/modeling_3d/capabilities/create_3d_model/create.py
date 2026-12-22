@@ -26,12 +26,16 @@ from modeling_3d.capabilities.create_3d_model.record import (
     GLB,
     RECORD,
     alive,
+    folders_above,
+    held,
     last_session,
     load_record,
+    make_folders,
     make_models_directory,
     missing_model,
-    require_name,
+    name_of,
     resolve_workspace,
+    settle_name,
     write_record,
     write_runs,
 )
@@ -284,46 +288,47 @@ async def start_run(
         return await _detach(request)
     root = workspace / MODELS_FOLDER
     target, existing = _model_directory(root, name)
+    name = name_of(target)
     # Only shaping builds a model; every other mode works on one built already.
     if mode != "shape" and existing is None:
         raise missing_model(root, name)
     if mode != "shape" and not (target / GLB).is_file():
         raise Modeling3dError(
-            f"Model {target.name} has no {GLB} yet, so there is nothing to {mode}. Build it first with "
-            f'`modeling-3d create-3d-model "<what to build>" --name {target.name}`.',
+            f"Model {name} has no {GLB} yet, so there is nothing to {mode}. Build it first with "
+            f'`modeling-3d create-3d-model "<what to build>" --name {name}`.',
             "not-built",
-            target.name,
+            name,
         )
     sources = resolve_references(references or [])
     previous = existing.runs[-1] if existing is not None and existing.runs else None
     if previous is not None and previous.status == "running" and alive(previous.pid):
         raise Modeling3dError(
-            f"Model {target.name} is already being worked on by process {previous.pid}. Steer that run with "
-            f"`modeling-3d steer-3d-model --name {target.name} --message <text>`, stop it with "
-            f"`modeling-3d cancel-3d-model --name {target.name}`, or wait for it to end.",
+            f"Model {name} is already being worked on by process {previous.pid}. Steer that run with "
+            f"`modeling-3d steer-3d-model --name {name} --message <text>`, stop it with "
+            f"`modeling-3d cancel-3d-model --name {name}`, or wait for it to end.",
             "already-running",
-            target.name,
+            name,
         )
-    resumed = _resumed(target.name, existing, resume_session)
+    resumed = _resumed(name, existing, resume_session)
     if resumed is not None and agent_provider is None:
         agent_provider = resumed.agent_provider
     if resumed is not None and agent_provider != resumed.agent_provider:
         raise Modeling3dError(
-            f"Model {target.name}'s session ran on {resumed.agent_provider}, and {agent_provider} was asked for. "
+            f"Model {name}'s session ran on {resumed.agent_provider}, and {agent_provider} was asked for. "
             f"Continue it on {resumed.agent_provider} by leaving the agent provider out, or pass --resume-session "
             "false for a fresh session that reads its model.py.",
             "provider-mismatch",
-            target.name,
+            name,
         )
     if intelligence is None:
         agent_provider = resolve_agent_provider(agent_provider or mode_agent_provider(mode))
         if resumed is not None and not can_resume(resumed.agent_provider, resumed.session_id):
             raise Modeling3dError(
-                f"Model {target.name}'s session {resumed.session_id} is not among the sessions "
+                f"Model {name}'s session {resumed.session_id} is not among the sessions "
                 f"{resumed.agent_provider} keeps on this machine, as when the model was made on another, so it cannot "
                 "be continued here. Pass --resume-session false for a fresh session that reads its model.py.",
                 "session-unavailable",
-                target.name,
+                name,
             )
     provider: AgentProvider = agent_provider or AGENT_PROVIDERS[0]
     intelligence, model = select_intelligence(intelligence, provider, model, DEFAULT_INTELLIGENCE_MODELS)
@@ -339,7 +344,9 @@ async def start_run(
         if other != mode and existing is not None and any(run.mode == other for run in existing.runs)
     ]
     now = datetime.now(UTC)
-    record = existing or ModelRecord(id=str(uuid.uuid4()), name=target.name, created=now)
+    record = existing or ModelRecord(id=str(uuid.uuid4()), name=name, created=now)
+    # One moved by hand is recorded under the name it had.
+    record.name = name
     # A change that leaves a budget out keeps the one its model had, so a change from the app, a fresh session, or a rig
     # still works to it. A new model gets the default.
     triangles = resolved(max_triangles, previous.max_triangles if previous else DEFAULT_MAX_TRIANGLES)
@@ -350,6 +357,11 @@ async def start_run(
         previous.status = "failed"
     run_id = f"{now.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
     make_models_directory(root)
+    if created:
+        make_folders(root, folders_above(name))
+        target.mkdir()
+        # Before anything else is in it, so it is never taken for a folder of models.
+        write_record(target, record)
     (target / "runs" / run_id / "steer").mkdir(parents=True)
     copied = copy_references(target, sources)
     record.runs.append(
@@ -373,7 +385,7 @@ async def start_run(
         )
     )
     write_record(target, record)
-    next_command = _next_command(mode, target.name, workspace)
+    next_command = _next_command(mode, name, workspace)
     if resumed is not None and resumed.mode == mode:
         # The session has the model's budgets already, so it hears only those this request sets.
         budgets = prompting.changed_budgets_block(mode, max_triangles, max_draw_calls, screen_size)
@@ -439,7 +451,7 @@ async def _detach(request: DetachedRequest) -> DetachedRun:
     if report.get("error"):
         raise Modeling3dError(report["error"], report.get("reason"), report.get("model"))
     target = request.workspace / MODELS_FOLDER / report["name"]
-    next_command = _next_command(request.mode, target.name, request.workspace)
+    next_command = _next_command(request.mode, report["name"], request.workspace)
     return DetachedRun(target, report["run_id"], request.origin, next_command)
 
 
@@ -515,15 +527,13 @@ def _running_run(name: str, workspace: Path | None) -> Path:
 
 def _model_directory(root: Path, name: str) -> tuple[Path, ModelRecord | None]:
     """The model's directory, and its record when a model by that name exists already, ignoring case."""
-    require_name(name)
-    # Listed rather than probed, since Windows and macOS find `Bear` when only `bear` exists.
-    taken = {path.name.lower(): path for path in root.iterdir()} if root.is_dir() else {}
-    found = taken.get(name.lower())
+    name = settle_name(root, name)
+    found = held(root, name)
     if found is None:
         return root / name, None
     if not (found / RECORD).is_file():
         raise Modeling3dError(
-            f"{found} already exists and is not a model. Choose another name.", "name-in-use", found.name
+            f"{found} already exists and is not a model. Choose another name.", "name-in-use", name_of(found)
         )
     return found, load_record(found)
 

@@ -202,8 +202,12 @@ export function SkillDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !working && onClose()}>
-      <DialogContent title="Agent Skill" className="sm:max-w-120">
-        <div className="flex flex-col gap-3 overflow-y-auto px-5 py-4">
+      <DialogContent
+        title="Agent Skill"
+        resizable="skill"
+        className="sm:max-w-120"
+      >
+        <div className="flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto px-5 py-4">
           <p className="text-ink-muted">
             Teaches your agents to create and edit 3D models with this tool. It
             goes in your user folder, so it works in every project.

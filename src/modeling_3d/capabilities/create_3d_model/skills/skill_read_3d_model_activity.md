@@ -34,7 +34,7 @@ JSON on stdout: `model`, the summary, the same as one entry of `list-3d-models`'
 and `data`:
 
 ```json
-{"kind": "request", "text": "A low poly bear", "origin": "app", "data": {"mode": "shape", "references": ["references/bear.png"], "resumed": false, "agent_provider": "claude", "model": "claude-sonnet-5-5", "reasoning_effort": "medium"}}
+{"kind": "request", "text": "A low poly bear", "origin": "app", "data": {"mode": "shape", "references": ["references/bear.png"], "resumed": false, "agent_provider": "claude", "model": "claude-sonnet-5-6", "reasoning_effort": "medium"}}
 {"kind": "said", "text": "I'll block out the body first.", "origin": null, "data": {}}
 {"kind": "tool", "text": "model.py", "origin": null, "data": {"id": "toolu_01", "name": "Write", "target": "model.py"}}
 {"kind": "tool-result", "text": "", "origin": null, "data": {"id": "toolu_01", "failed": false}}

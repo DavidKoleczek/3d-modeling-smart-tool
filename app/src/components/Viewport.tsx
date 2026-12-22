@@ -75,6 +75,7 @@ import {
 import { describe } from "@/lib/errors";
 import { NO_MARKUP, type Markup as MarkupDraft } from "@/lib/markup";
 import { pastelFor } from "@/lib/models";
+import { baseName } from "@/lib/paths";
 import {
   cellAt,
   intersectionUv,
@@ -556,7 +557,7 @@ export function Viewport({
           }
           tile={<Icon name="model" size={24} />}
           tileClassName={pastelFor(model.name)}
-          title={`Building ${model.name}`}
+          title={`Building ${baseName(model.name)}`}
         >
           It shows here as soon as the first version is built. Follow along in
           Activity.
@@ -566,7 +567,7 @@ export function Viewport({
           className="flex-1"
           tile={<Icon name="model" size={24} />}
           tileClassName={pastelFor(model.name)}
-          title={`${model.name} isn't built yet`}
+          title={`${baseName(model.name)} isn't built yet`}
         >
           {model.status === null
             ? "Describe it in Activity, and it shows here once the first version is built."
@@ -579,7 +580,7 @@ export function Viewport({
         className="flex-1"
         tile={<Icon name="warning" size={24} />}
         tileClassName="bg-danger-soft text-danger"
-        title={`Couldn't show ${model.name}`}
+        title={`Couldn't show ${baseName(model.name)}`}
       >
         {failure}
       </EmptyState>
@@ -587,7 +588,7 @@ export function Viewport({
       loading && (
         <div className="m-auto flex items-center gap-2 mono-annotation text-ink-muted">
           <LoadingMark size={12} />
-          Loading {model.name}
+          Loading {baseName(model.name)}
         </div>
       )
     );

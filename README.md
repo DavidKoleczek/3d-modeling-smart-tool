@@ -104,9 +104,17 @@ modeling-3d read-3d-model-tool-call --name bear --run 20261017-100000-ab12cd --i
 modeling-3d list-3d-models
 modeling-3d view-3d-model --name bear
 
-# Rename a model, its folder and what names it, or delete it for good, stopping a run on it first
+# Rename a model, its directory and what names it, or delete it for good, stopping a run on it first
 modeling-3d rename-3d-model --name bear --new-name grizzly
 modeling-3d delete-3d-model --name grizzly
+
+# Organize models in folders: a model goes in one by its name, new or renamed
+modeling-3d rename-3d-model --name truck --new-name vehicles/truck
+modeling-3d move-folder --name vehicles --new-name town/vehicles
+
+# Make an empty folder, or delete one with every model in it, leaving any other file
+modeling-3d create-folder --name animals
+modeling-3d delete-folder --name animals
 
 # Which agent providers are installed and signed in, and how
 modeling-3d list-agent-providers

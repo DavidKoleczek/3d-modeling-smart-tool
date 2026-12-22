@@ -13,9 +13,17 @@ from modeling_3d.capabilities.app import windows_app as app_windows_app
 from modeling_3d.capabilities.app import workspaces as app_workspaces
 from modeling_3d.capabilities.app.mcp_server import AppServer
 from modeling_3d.capabilities.blender import blender
-from modeling_3d.capabilities.create_3d_model import activity, constants, create, intelligence_models, models, runs
+from modeling_3d.capabilities.create_3d_model import (
+    activity,
+    constants,
+    create,
+    folders,
+    intelligence_models,
+    models,
+    runs,
+)
 from modeling_3d.capabilities.create_3d_model.check import check
-from modeling_3d.capabilities.create_3d_model.record import resolve_workspace
+from modeling_3d.capabilities.create_3d_model.record import models_directory, resolve_workspace
 from modeling_3d.capabilities.create_3d_model.runs import ModelRun
 from modeling_3d.core import manifest
 from modeling_3d.core import skill as skill_module
@@ -63,8 +71,8 @@ def app_server(workspace: Path | None = None) -> AppServer:
 
     Serve `AppServer.server` over any MCP transport. `AppServer.open` serves the browser host page, which renders
     the view for agents that cannot embed it and reaches the same server at its own `/mcp`. The view shows the models
-    in `AppServer.workspace`, and creates, changes, rigs, colors, details, checks, steers, stops, renames, and deletes
-    them through this library's capabilities, as from `app`. Its settings list the agent providers and how each is
+    in `AppServer.workspace`, and creates, changes, rigs, colors, details, checks, steers, stops, renames, deletes,
+    and organizes them in folders through this library's capabilities, as from `app`. Its settings list the agent providers and how each is
     signed in. Nothing done in it is sent to an agent session; a session sees it with `read_3d_model_activity`.
     How the person set up the app, such as its theme and pane sizes, is theirs in every workspace, kept in
     `app-settings.json` in their config directory, with the workspaces opened in the app, newest first, in
@@ -85,6 +93,9 @@ def app_server(workspace: Path | None = None) -> AppServer:
         view_model=models.view_3d_model,
         rename_model=rename_3d_model,
         delete_model=delete_3d_model,
+        create_folder=create_folder,
+        move_folder=move_folder,
+        delete_folder=delete_folder,
         create_model=create.create_3d_model,
         rig_model=create.rig_3d_model,
         color_model=create.color_3d_model,
@@ -140,7 +151,8 @@ async def create_3d_model(
 
     Args:
         prompt: What to build, or what to change.
-        name: The model's name, which its directory takes. When a model by that name exists in the workspace,
+        name: The model's name, which its directory takes. One in a folder has the folder's name first, as in
+            `animals/bear`, and a folder that is not there is made. When a model by that name exists in the workspace,
             ignoring case, the request changes it; otherwise it creates a new model.
         workspace: The top-level directory of the project, where the agent runs and whose `.modeling-3d` holds
             the models; the working directory when omitted.
@@ -473,7 +485,8 @@ def read_3d_model_tool_call(name: str, run_id: str, call_id: str, workspace: Pat
 
 
 def list_3d_models(workspace: Path | None = None) -> ModelListing:
-    """Every model in a workspace, most recently updated first, with its state, and the one viewed last.
+    """Every model in a workspace, most recently updated first, with its state, the folders they are organized in, and
+    the model viewed last.
 
     Reads only, so it is safe while runs write. A workspace without a `.modeling-3d` lists as empty.
 
@@ -496,7 +509,8 @@ def view_3d_model(name: str, workspace: Path | None = None) -> ModelSummary:
 
 
 def rename_3d_model(name: str, new_name: str, workspace: Path | None = None) -> ModelSummary:
-    """Rename a model: move its directory, and point what names it at the new name, then return its summary there.
+    """Rename a model, or move it to another folder: move its directory, and point what names it at the new name, then
+    return its summary there.
 
     Its model.json, its latest check's report, `.state.json`, and the lines of the models directory's .gitignore that opt
     it in follow the name, as do the person's pins of it in the app and what they used from it there. Its history, such
@@ -507,13 +521,15 @@ def rename_3d_model(name: str, new_name: str, workspace: Path | None = None) -> 
     Args:
         name: The model's name, exactly as its directory is named.
         new_name: Its new name, which its directory takes: letters, digits, '.', '_', and '-', starting with a letter or
-            digit. One that differs only in case renames it too.
+            digit, after the folders it goes in, as in `animals/bear`, which are made when they are not there. A name
+            without a folder puts it at the top. One that differs only in case renames it too.
         workspace: The top-level directory of the project, whose `.modeling-3d` holds the models; the working
             directory when omitted.
     """
     summary = models.rename_3d_model(name=name, new_name=new_name, workspace=workspace)
-    if new_name != name:
-        _app_paths_moved(summary.directory.with_name(name), summary.directory)
+    if summary.name != name:
+        root = models_directory(workspace)
+        app_pins.moved(root / name, summary.directory, root)
     return summary
 
 
@@ -529,12 +545,60 @@ def delete_3d_model(name: str, workspace: Path | None = None) -> None:
         workspace: The top-level directory of the project, whose `.modeling-3d` holds the models; the working
             directory when omitted.
     """
-    _app_paths_moved(models.delete_3d_model(name=name, workspace=workspace), None)
+    app_pins.moved(models.delete_3d_model(name=name, workspace=workspace), None, models_directory(workspace))
 
 
-def _app_paths_moved(old: Path, new: Path | None) -> None:
-    """Point the app's pins, and what it used in the models directory, at a model's new directory, or forget them."""
-    app_pins.moved(old, new, old.parent)
+def create_folder(name: str, workspace: Path | None = None) -> str:
+    """Make a folder to organize the workspace's models in, and any above it, and return its name.
+
+    A folder is a directory in the workspace's `.modeling-3d` that is not a model. A model goes in one by its name, as in
+    `animals/bear`, when it is created or renamed.
+
+    Args:
+        name: The folder's name, its path in the models directory, such as `animals` or `animals/arctic`. Each part is
+            named as a model is.
+        workspace: The top-level directory of the project, whose `.modeling-3d` holds the models; the working
+            directory when omitted.
+    """
+    return folders.create_folder(name=name, workspace=workspace)
+
+
+def move_folder(name: str, new_name: str, workspace: Path | None = None) -> str:
+    """Give a folder of models another name, which moves everything in it, and return that name.
+
+    Every model in it follows as `rename_3d_model` moves one. A run working on any of them, or a name another entry in
+    the models directory holds, ignoring case, refuses it with nothing moved.
+
+    Args:
+        name: The folder's name, exactly as its directory is named.
+        new_name: Its new name, as for `create_folder`. The folders above it that are not there are made, and it cannot
+            be inside the folder itself.
+        workspace: The top-level directory of the project, whose `.modeling-3d` holds the models; the working
+            directory when omitted.
+    """
+    moved = folders.move_folder(name=name, new_name=new_name, workspace=workspace)
+    if moved != name:
+        root = models_directory(workspace)
+        app_pins.moved(root / name, root / moved, root)
+    return moved
+
+
+def delete_folder(name: str, workspace: Path | None = None) -> list[str]:
+    """Delete a folder and every model in it, for good, each as `delete_3d_model` does.
+
+    Returns what is left, by paths in the models directory: any file in it that is not a model's, which the tool never
+    deletes, and which keeps the folders that hold it. Empty when the folder is gone.
+
+    Args:
+        name: The folder's name, exactly as its directory is named.
+        workspace: The top-level directory of the project, whose `.modeling-3d` holds the models; the working
+            directory when omitted.
+    """
+    deleted = folders.delete_folder(name=name, workspace=workspace)
+    root = models_directory(workspace)
+    for removed in deleted.removed:
+        app_pins.moved(removed, None, root)
+    return deleted.left
 
 
 def list_intelligence_models() -> IntelligenceModels:

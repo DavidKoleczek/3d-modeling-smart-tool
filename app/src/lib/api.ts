@@ -9,6 +9,10 @@ const LIST_TOOL = "list_3d_models";
 const VIEW_TOOL = "view_3d_model";
 const RENAME_TOOL = "rename_3d_model";
 const DELETE_TOOL = "delete_3d_model";
+const CREATE_FOLDER_TOOL = "create_folder";
+const MOVE_FOLDER_TOOL = "move_folder";
+const DELETE_FOLDER_TOOL = "delete_folder";
+const SAVE_CLOSED_FOLDERS_TOOL = "save_closed_folders";
 const CREATE_TOOL = "create_3d_model";
 const RIG_TOOL = "rig_3d_model";
 const COLOR_TOOL = "color_3d_model";
@@ -31,7 +35,6 @@ const OPEN_FOLDER_TOOL = "open_app_folder";
 const READ_WORKSPACES_TOOL = "read_app_workspaces";
 const OPEN_WORKSPACE_TOOL = "open_app_workspace";
 const CHOOSE_WORKSPACE_TOOL = "choose_app_workspace";
-const CREATE_WORKSPACE_TOOL = "create_app_workspace";
 const FORGET_WORKSPACE_TOOL = "forget_app_workspace";
 const CHOOSE_FILES_TOOL = "choose_reference_files";
 const STAGE_FILES_TOOL = "stage_reference_files";
@@ -56,6 +59,8 @@ const CREATE_TIMEOUT_MS = 120_000;
 const CHECK_TIMEOUT_MS = 60_000;
 // Longer than deleting a model waits for a run it stopped to end, `STOP_WAIT_SECONDS` in models.py.
 const DELETE_TIMEOUT_MS = 60_000;
+// A folder's models are deleted one after another, each of which may have a run to stop.
+const DELETE_FOLDER_TIMEOUT_MS = 10 * 60_000;
 // The file dialog waits on the person, who may take a while to choose.
 const CHOOSE_TIMEOUT_MS = 30 * 60_000;
 // Longer than the Windows app gives the skills CLI to get ready, which can mean downloading Node.js first.
@@ -117,6 +122,7 @@ export type ModelRun = {
 
 /** `ModelSummary` in schemas.py. */
 export type ModelSummary = {
+  /** After the folders it is in, with forward slashes, such as `animals/bear`. */
   name: string;
   id: string;
   directory: string;
@@ -140,6 +146,8 @@ export type ModelListing = {
   workspace: string;
   directory: string;
   models: ModelSummary[];
+  /** The folders the models are organized in, by name, those with no model included. */
+  folders: string[];
   last_viewed: string | null;
   unreadable: string[];
 };
@@ -295,6 +303,15 @@ export type PaneLayout = { size: number | null; open: boolean };
 /** `AppLayout` in schemas.py. */
 export type AppLayout = { models: PaneLayout; activity: PaneLayout };
 
+/** `DialogSize` in schemas.py: in pixels, null for the dialog's own size that way. */
+export type DialogSize = { width: number | null; height: number | null };
+
+/** `FilesView` in schemas.py. */
+export type FilesView = "details" | "grid";
+
+/** `FilesSort` in schemas.py: by name, or the latest changed first. */
+export type FilesSort = "name" | "latest";
+
 /** `AppSettings` in schemas.py. */
 export type AppSettings = {
   theme: "system" | "light" | "dark";
@@ -306,6 +323,11 @@ export type AppSettings = {
   appearances: Record<string, Appearance>;
   wide: AppLayout;
   medium: AppLayout;
+  /** By dialog, the size the person gave it. */
+  dialogs: Record<string, DialogSize>;
+  models_view: FilesView;
+  models_sort: FilesSort;
+  references_view: FilesView;
 };
 
 /** `AppSteps` in schemas.py. */
@@ -382,8 +404,6 @@ export type AppWorkspaces = {
   current: string | null;
   /** Newest first. */
   recent: RecentWorkspace[];
-  /** Where a new workspace is made unless another folder is picked. */
-  new_in: string;
 };
 
 /** What a request on a model asks for; a name a model has already changes that model. */
@@ -414,6 +434,19 @@ export type ReferenceEntry = {
   name: string;
   path: string;
   kind: "file" | "folder";
+};
+
+/** `FolderReference` in schemas.py: a file in a pinned folder, or in a folder inside it. */
+export type FolderReference = ReferenceEntry & {
+  /** The folder it is in, by its path in the pinned one, with forward slashes; "" for that one itself. */
+  folder: string;
+};
+
+/** `ReferenceFolderPage` in schemas.py. */
+export type ReferenceFolderPage = {
+  entries: FolderReference[];
+  /** Where the next page starts; null once everything is listed. */
+  after: string | null;
 };
 
 /** `StagedReference` in schemas.py; `preview` is a data URL of an image. */
@@ -453,6 +486,8 @@ export type DefaultPrompt = {
 export type AppLibrary = AppPins & {
   used: ReferenceEntry[];
   last_prompt: string | null;
+  /** The folders of models the person closed in the list, by name. */
+  closed_folders: string[];
   default_prompts: Partial<Record<ModelMode, DefaultPrompt>>;
 };
 
@@ -553,7 +588,7 @@ export async function viewModel(name: string): Promise<ModelSummary> {
   return (await structuredFrom(VIEW_TOOL, { name })) as ModelSummary;
 }
 
-/** Rename the model `name`, its folder and what names it, and return its summary under `newName`. */
+/** Rename the model `name`, or move it to the folder in `newName`, and return its summary there. */
 export async function renameModel(
   name: string,
   newName: string,
@@ -567,6 +602,31 @@ export async function renameModel(
 /** Delete the model `name` and everything in its folder, for good, stopping a run working on it first. */
 export async function deleteModel(name: string): Promise<void> {
   await call(DELETE_TOOL, { name }, DELETE_TIMEOUT_MS);
+}
+
+/** Make the folder `name`, and those above it, to put models in. */
+export async function createFolder(name: string): Promise<void> {
+  await call(CREATE_FOLDER_TOOL, { name });
+}
+
+/** Give the folder `name` another name, which moves everything in it. */
+export async function moveFolder(name: string, newName: string): Promise<void> {
+  await call(MOVE_FOLDER_TOOL, { name, new_name: newName });
+}
+
+/** Delete the folder `name` and every model in it, for good, returning the other files in it, which stay. */
+export async function deleteFolder(name: string): Promise<string[]> {
+  const structured = await structuredFrom(
+    DELETE_FOLDER_TOOL,
+    { name },
+    DELETE_FOLDER_TIMEOUT_MS,
+  );
+  return structured.left as string[];
+}
+
+/** Keep which folders of models the person closed in the app's workspace. */
+export async function saveClosedFolders(folders: string[]): Promise<void> {
+  await call(SAVE_CLOSED_FOLDERS_TOOL, { folders });
 }
 
 /** One of a model's files, `path` relative to its directory, read through the host. */
@@ -784,27 +844,19 @@ export async function openAppWorkspace(path: string): Promise<AppWorkspaces> {
   return (await structuredFrom(OPEN_WORKSPACE_TOOL, { path })) as AppWorkspaces;
 }
 
-/** Ask the person for a workspace in their folder dialog, or with `parent` for a folder to make one in; null if they cancel. */
+/**
+ * Ask the person for a workspace in their folder dialog, or with `isNew` for a folder to pick or make for a new one;
+ * null if they cancel.
+ */
 export async function chooseAppWorkspace(
-  parent = false,
+  isNew = false,
 ): Promise<string | null> {
   const structured = await structuredFrom(
     CHOOSE_WORKSPACE_TOOL,
-    parent ? { parent } : {},
+    { new: isNew },
     CHOOSE_TIMEOUT_MS,
   );
   return (structured.path as string | null) ?? null;
-}
-
-/** Make the folder `name` in `parent` as a new workspace, and show it. */
-export async function createAppWorkspace(
-  name: string,
-  parent: string,
-): Promise<AppWorkspaces> {
-  return (await structuredFrom(CREATE_WORKSPACE_TOOL, {
-    name,
-    parent,
-  })) as AppWorkspaces;
 }
 
 /** Drop the workspace at `path` from those offered, leaving its folder as it is. */
@@ -814,9 +866,12 @@ export async function forgetAppWorkspace(path: string): Promise<AppWorkspaces> {
   })) as AppWorkspaces;
 }
 
-/** Show the folder of the person's settings, the workspace, its models, or the model `name` in their file manager. */
+/**
+ * Show the folder of the person's settings, the workspace, its models, the model `name`, or the folder of models
+ * `name` in their file manager.
+ */
 export async function openAppFolder(
-  folder: "settings" | "workspace" | "models" | "model",
+  folder: "settings" | "workspace" | "models" | "model" | "model-folder",
   name?: string,
 ): Promise<void> {
   await call(
@@ -868,12 +923,15 @@ export async function saveAppPins(pins: AppPins): Promise<AppPins> {
   return (await structuredFrom(SAVE_PINS_TOOL, { pins })) as AppPins;
 }
 
-/** What is in a folder the person pinned to show its files. */
+/** A page of the files in a folder the person pinned to show its files, and in the folders in it, past `after`. */
 export async function listReferenceFolder(
   path: string,
-): Promise<ReferenceEntry[]> {
-  const structured = await structuredFrom(LIST_FOLDER_TOOL, { path });
-  return structured.entries as ReferenceEntry[];
+  after: string | null = null,
+): Promise<ReferenceFolderPage> {
+  return (await structuredFrom(
+    LIST_FOLDER_TOOL,
+    after === null ? { path } : { path, after },
+  )) as ReferenceFolderPage;
 }
 
 /** Keep a copy of an upload to pin, returning where it is kept. */

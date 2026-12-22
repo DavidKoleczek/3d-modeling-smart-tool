@@ -17,7 +17,7 @@ import { AppMark, Wordmark } from "@/components/Wordmark";
 import { WorkspacePicker } from "@/components/WorkspacePicker";
 import type { ModelSummary } from "@/lib/api";
 import type { Breakpoint } from "@/lib/layout";
-import { baseName } from "@/lib/library";
+import { baseName, folderOf } from "@/lib/paths";
 import { refreshWorkspaces, useWorkspaces } from "@/lib/workspaces";
 
 export type Pane = "models" | "activity";
@@ -148,7 +148,14 @@ export function TopBar({
       )}
       {breakpoint === "wide" ? (
         model && (
-          <span className="min-w-0 truncate font-medium">{model.name}</span>
+          <span title={model.name} className="flex min-w-0 font-medium">
+            {folderOf(model.name) && (
+              <span className="truncate font-normal text-ink-muted">
+                {folderOf(model.name)}/
+              </span>
+            )}
+            <span className="truncate">{baseName(model.name)}</span>
+          </span>
         )
       ) : (
         <ModelSwitcher {...picker} />

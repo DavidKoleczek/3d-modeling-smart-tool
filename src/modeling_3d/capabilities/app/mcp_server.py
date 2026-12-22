@@ -64,8 +64,9 @@ from modeling_3d.capabilities.app.tools import (
     CHOOSE_INTELLIGENCE,
     CHOOSE_WORKSPACE,
     COLOR_MODEL,
+    CREATE_FOLDER,
     CREATE_MODEL,
-    CREATE_WORKSPACE,
+    DELETE_FOLDER,
     DELETE_MODEL,
     DETAIL_MODEL,
     FORGET_WORKSPACE,
@@ -80,6 +81,7 @@ from modeling_3d.capabilities.app.tools import (
     LIST_SKILL_AGENTS,
     MODEL_FILE,
     MODEL_FILE_PREFIX,
+    MOVE_FOLDER,
     OPEN_APP,
     OPEN_FOLDER,
     OPEN_WORKSPACE,
@@ -96,6 +98,7 @@ from modeling_3d.capabilities.app.tools import (
     REMOVE_SKILL,
     RENAME_MODEL,
     RIG_MODEL,
+    SAVE_CLOSED_FOLDERS,
     SAVE_PINS,
     SAVE_SETTINGS,
     SAVE_STEP,
@@ -138,7 +141,7 @@ from modeling_3d.schemas import (
     ModelListing,
     ModelMode,
     ModelSummary,
-    ReferenceEntry,
+    ReferenceFolderPage,
     StagedReference,
     ToolCall,
 )
@@ -184,7 +187,7 @@ CHOOSE_FOLDER_TITLE = "Choose a folder to pin"
 # What to do when the file dialog cannot show.
 DROP_INSTEAD = "Drop or paste the files onto the app instead."
 CHOOSE_WORKSPACE_TITLE = "Choose a workspace, your project's top-level folder"
-CHOOSE_PARENT_TITLE = "Choose the folder to make the new workspace in"
+NEW_WORKSPACE_TITLE = "Choose or make a folder for the new workspace"
 WORKSPACE_INSTEAD = "Start the app on the folder instead, with `modeling-3d app --workspace <folder>`."
 # What a folder staged from this machine leaves out: what a folder reference leaves out when it is copied in, hidden
 # folders and tool caches, along with hidden files.
@@ -252,6 +255,9 @@ class AppServer:
         view_model: Callable[[str, Path], ModelSummary],
         rename_model: Callable[[str, str, Path], ModelSummary],
         delete_model: Callable[[str, Path], None],
+        create_folder: Callable[[str, Path], str],
+        move_folder: Callable[[str, str, Path], str],
+        delete_folder: Callable[[str, Path], list[str]],
         create_model: Callable[..., Awaitable[Started]],
         rig_model: Callable[..., Awaitable[Started]],
         color_model: Callable[..., Awaitable[Started]],
@@ -268,7 +274,7 @@ class AppServer:
         workspaces_path: Path,
         open_folder: Callable[[Path], None],
         choose_files: Callable[[Path, str, str], list[Path]],
-        choose_folder: Callable[[Path, str, str], Path | None],
+        choose_folder: Callable[[Path, str, str, bool], Path | None],
         windows_app: WindowsAppAddress | None,
     ) -> None:
         # None until one is picked, when none was given and none opened before is still a folder.
@@ -286,6 +292,9 @@ class AppServer:
         self._view_model = view_model
         self._rename_model = rename_model
         self._delete_model = delete_model
+        self._create_folder = create_folder
+        self._move_folder = move_folder
+        self._delete_folder = delete_folder
         # What starts a run in each mode.
         self._starts: dict[ModelMode, Callable[..., Awaitable[Started]]] = {
             "shape": create_model,
@@ -454,17 +463,18 @@ class AppServer:
     def _in_library(self, path: Path, models: Path) -> bool:
         """Whether the app's library in the models directory `models` offers `path`: pinned, in a folder pinned to show
         its files, used there, or given to a model there, in its references/."""
+        # The rest compares paths as they are written, so one that climbs out of a folder would pass for one in it.
+        if ".." in path.parts:
+            return False
         state = self._app_state(models)
         if any(reference.path == path for reference in state.pins.references):
             return True
-        if any(folder.shows == "files" and folder.path == path.parent for folder in state.pins.folders):
+        if any(folder.shows == "files" and path.is_relative_to(folder.path) for folder in state.pins.folders):
             return True
         if path in state.used:
             return True
-        if not path.is_relative_to(models):
-            return False
-        parts = path.relative_to(models).parts
-        return len(parts) > 2 and parts[1] == "references"
+        # A model may be in folders there, so its references/ is at any depth.
+        return path.is_relative_to(models) and "references" in path.relative_to(models).parts[1:-1]
 
     async def _call_tool_or_explain(
         self, ctx: ServerRequestContext[Any], params: CallToolRequestParams
@@ -515,16 +525,13 @@ class AppServer:
             workspaces = await asyncio.to_thread(self._workspaces)
             return _structured(workspaces.model_dump(mode="json"))
         if params.name == CHOOSE_WORKSPACE.name:
+            new = arguments.get("new", False)
             opened = await asyncio.to_thread(default_folder, self.workspace, self.workspaces_path)
-            title = CHOOSE_PARENT_TITLE if arguments.get("parent") else CHOOSE_WORKSPACE_TITLE
-            folder = await self._in_dialog(self._choose_folder, opened, title, WORKSPACE_INSTEAD)
+            title = NEW_WORKSPACE_TITLE if new else CHOOSE_WORKSPACE_TITLE
+            folder = await self._in_dialog(lambda: self._choose_folder(opened, title, WORKSPACE_INSTEAD, not new))
+            if folder is not None and new:
+                await asyncio.to_thread(make_workspace, folder)
             return _structured({"path": str(folder.resolve()) if folder else None})
-        if params.name == CREATE_WORKSPACE.name:
-            made = await asyncio.to_thread(make_workspace, arguments["name"], Path(arguments["parent"]))
-            await asyncio.to_thread(self._switch, made)
-            await asyncio.to_thread(self._record)
-            workspaces = await asyncio.to_thread(self._workspaces)
-            return _structured(workspaces.model_dump(mode="json"))
         if params.name == FORGET_WORKSPACE.name:
             workspaces = await asyncio.to_thread(self._forget, Path(arguments["path"]))
             return _structured(workspaces.model_dump(mode="json"))
@@ -563,6 +570,19 @@ class AppServer:
         if params.name == DELETE_MODEL.name:
             await asyncio.to_thread(self._delete, arguments["name"], workspace)
             return _text(f"Deleted {arguments['name']}.")
+        if params.name == CREATE_FOLDER.name:
+            made = await asyncio.to_thread(self._create_folder, arguments["name"], workspace)
+            return _structured({"name": made})
+        if params.name == MOVE_FOLDER.name:
+            moved = await asyncio.to_thread(self._move, arguments["name"], arguments["new_name"], workspace)
+            return _structured({"name": moved})
+        if params.name == DELETE_FOLDER.name:
+            left = await asyncio.to_thread(self._delete_all, arguments["name"], workspace)
+            return _structured({"left": left})
+        if params.name == SAVE_CLOSED_FOLDERS.name:
+            closed = list(dict.fromkeys(arguments["folders"]))
+            await asyncio.to_thread(self._update_state, lambda _: {"closed_folders": closed}, models)
+            return _structured({"folders": closed})
         if params.name == CANCEL_MODEL.name:
             await asyncio.to_thread(self._cancel_model, arguments["name"], workspace)
             return _text("Stopping; the model's activity shows the run end.")
@@ -595,7 +615,7 @@ class AppServer:
         if params.name == CHOOSE_FILES.name:
             directory = arguments.get("directory")
             opened = Path(directory).expanduser() if directory else await asyncio.to_thread(self._last_folder, models)
-            chosen = await self._in_dialog(self._choose_files, opened, CHOOSE_TITLE, DROP_INSTEAD)
+            chosen = await self._in_dialog(lambda: self._choose_files(opened, CHOOSE_TITLE, DROP_INSTEAD))
             staged = await self._staged_references(chosen)
             if chosen:
                 folder = chosen[0].parent.resolve()
@@ -603,7 +623,9 @@ class AppServer:
             return staged
         if params.name == CHOOSE_FOLDER.name:
             opened = await asyncio.to_thread(self._last_folder, models)
-            folder = await self._in_dialog(self._choose_folder, opened, CHOOSE_FOLDER_TITLE, DROP_INSTEAD)
+            folder = await self._in_dialog(
+                lambda: self._choose_folder(opened, CHOOSE_FOLDER_TITLE, DROP_INSTEAD, True)
+            )
             return _structured({"path": str(folder.resolve()) if folder else None})
         if params.name == READ_LIBRARY.name:
             library = await asyncio.to_thread(self._library, workspace)
@@ -612,8 +634,10 @@ class AppServer:
             pins = await asyncio.to_thread(self._save_pins, arguments["pins"], models)
             return _structured(pins.model_dump(mode="json"))
         if params.name == LIST_FOLDER.name:
-            entries = await asyncio.to_thread(self._pinned_folder, Path(arguments["path"]), models)
-            return _structured({"entries": [entry.model_dump(mode="json") for entry in entries]})
+            page = await asyncio.to_thread(
+                self._pinned_folder, Path(arguments["path"]), arguments.get("after"), models
+            )
+            return _structured(page.model_dump(mode="json"))
         if params.name == KEEP_UPLOAD.name:
             kept = await asyncio.to_thread(self._keep, arguments["upload"], models)
             return _structured({"path": str(kept)})
@@ -714,6 +738,21 @@ class AppServer:
         self._not_checking(name, "deleted", workspace)
         self._delete_model(name, workspace)
 
+    def _move(self, folder: str, new_name: str, workspace: Path) -> str:
+        for name in self._inside(folder, workspace):
+            self._not_checking(name, "moved", workspace)
+        return self._move_folder(folder, new_name, workspace)
+
+    def _delete_all(self, folder: str, workspace: Path) -> list[str]:
+        for name in self._inside(folder, workspace):
+            self._not_checking(name, "deleted", workspace)
+        return self._delete_folder(folder, workspace)
+
+    def _inside(self, folder: str, workspace: Path) -> list[str]:
+        return [
+            model.name for model in self._list_models(workspace).models if model.name.startswith(f"{folder}/")
+        ]
+
     def _not_checking(self, name: str, done: str, workspace: Path) -> None:
         """Refuse while the model's check runs, since it writes into the model's directory and cannot be stopped."""
         target = workspace / MODELS_FOLDER / name
@@ -746,17 +785,14 @@ class AppServer:
         await self._clear(uploads)
         return _text("Sent; the model's activity shows it once its agent has it.")
 
-    async def _in_dialog[Chosen](
-        self, ask: Callable[[Path, str, str], Chosen], directory: Path, title: str, instead: str
-    ) -> Chosen:
-        """What the person chose in the dialog `ask` shows, one dialog at a time; `instead` says what to do when it
-        cannot show."""
+    async def _in_dialog[Chosen](self, ask: Callable[[], Chosen]) -> Chosen:
+        """What the person chose in the dialog `ask` shows, one dialog at a time."""
         with self._lock:
             if self._choosing:
                 raise Modeling3dError("A file dialog is already showing. Choose there or cancel it, then try again.")
             self._choosing = True
         try:
-            return await asyncio.to_thread(ask, directory, title, instead)
+            return await asyncio.to_thread(ask)
         finally:
             with self._lock:
                 self._choosing = False
@@ -771,17 +807,18 @@ class AppServer:
             **dict(state.pins),
             used=used_here(state.used, self._list_models(workspace).models),
             last_prompt=state.last_prompt,
+            closed_folders=state.closed_folders,
             default_prompts=self._default_prompts,
         )
 
-    def _pinned_folder(self, path: Path, models: Path) -> list[ReferenceEntry]:
+    def _pinned_folder(self, path: Path, after: str | None, models: Path) -> ReferenceFolderPage:
         pinned = [folder.path for folder in self._app_state(models).pins.folders if folder.shows == "files"]
         if path not in pinned:
             raise Modeling3dError(
                 f"{path} is not a folder pinned to show its files. Those pinned so are: "
                 f"{', '.join(str(folder) for folder in pinned) or 'none'}."
             )
-        return list_folder(path)
+        return list_folder(path, after)
 
     def _save_pins(self, pins: dict[str, Any], models: Path) -> AppPins:
         """Keep `pins` for the models directory `models`, replacing those kept before, and clear what was kept for
@@ -950,10 +987,20 @@ class AppServer:
             return _needed(shown)
         if folder == "models":
             return _needed(shown) / MODELS_FOLDER
+        if folder == "model-folder" and name is not None:
+            listing = self._list_models(_needed(shown))
+            if name not in listing.folders:
+                raise Modeling3dError(
+                    f"There is no folder named {name!r} in {listing.directory}. The folders there: "
+                    f"{', '.join(listing.folders) or 'none'}.",
+                    "no-such-folder",
+                    name,
+                )
+            return listing.directory / name
         if folder != "model" or name is None:
             raise Modeling3dError(
                 f"There is no app folder {folder!r}{'' if name is None else f' named {name!r}'}. Pass `settings`, "
-                "`workspace`, `models`, or `model` with the model's `name`."
+                "`workspace`, `models`, or `model` or `model-folder` with its `name`."
             )
         return self._summary(name, _needed(shown)).directory
 

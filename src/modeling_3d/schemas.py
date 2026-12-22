@@ -16,7 +16,7 @@ ModelMode = Literal["shape", "rig", "color", "detail"]
 MODES: tuple[ModelMode, ...] = get_args(ModelMode)
 
 DEFAULT_INTELLIGENCE_MODELS: dict[AgentProvider, str] = {
-    "claude": "claude-opus-5-5",
+    "claude": "claude-opus-5-6",
     "codex": "gpt-6.3-astra",
 }
 # The agent provider each mode runs on when none is named.
@@ -63,6 +63,7 @@ FailureReason = Literal[
     "invalid-name",
     "name-in-use",
     "no-such-model",
+    "no-such-folder",
     "no-such-session",
     "session-unavailable",
     "missing-reference",
@@ -159,14 +160,14 @@ class IntelligenceModel(BaseModel):
 INTELLIGENCE_MODELS: tuple[IntelligenceModel, ...] = (
     IntelligenceModel(
         agent_provider="claude",
-        id="claude-sonnet-5-5",
-        label="Sonnet 5.5",
+        id="claude-sonnet-5-6",
+        label="Sonnet 5.6",
         reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["claude"]),
     ),
     IntelligenceModel(
         agent_provider="claude",
-        id="claude-opus-5-5",
-        label="Opus 5.5",
+        id="claude-opus-5-6",
+        label="Opus 5.6",
         reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["claude"]),
     ),
     IntelligenceModel(
@@ -174,12 +175,6 @@ INTELLIGENCE_MODELS: tuple[IntelligenceModel, ...] = (
         id="claude-fable-5-2",
         label="Fable 5.2",
         reasoning_efforts=list(PROVIDER_REASONING_EFFORTS["claude"]),
-    ),
-    IntelligenceModel(
-        agent_provider="codex",
-        id="gpt-6.1-sol",
-        label="Sol 6.1",
-        reasoning_efforts=list(CODEX_EFFORTS_WITHOUT_PERSISTENT),
     ),
     IntelligenceModel(
         agent_provider="codex",
@@ -385,7 +380,7 @@ ModelStatus = Literal["running", "crashed", "done", "failed", "cancelled", "time
 class ModelSummary(BaseModel):
     """One model as a gallery shows it: where it is, what state it is in, and its files."""
 
-    name: str
+    name: str = Field(description="Its directory's path in the models directory, such as `bear` or `animals/bear`")
     id: str
     directory: Path
     created: datetime
@@ -419,11 +414,15 @@ MODELS_FOLDER = ".modeling-3d"
 
 
 class ModelListing(BaseModel):
-    """Every model in a workspace, most recently updated first, and the one viewed last."""
+    """Every model in a workspace, most recently updated first, its folders, and the model viewed last."""
 
     workspace: Path = Field(description="The top-level directory of the user's project")
     directory: Path = Field(description=f"Where its models are kept: its {MODELS_FOLDER}")
     models: list[ModelSummary]
+    folders: list[str] = Field(
+        default_factory=list,
+        description="The folders its models are organized in, by path in `directory`, those with no model included",
+    )
     last_viewed: str | None = Field(description="None when nothing was viewed, or that model is gone")
     unreadable: list[str] = Field(
         default_factory=list, description="Why each model whose model.json or runs.json is broken was skipped"
@@ -569,6 +568,9 @@ class AppState(BaseModel):
         default=None, description="The folder files were last chosen from, where the file dialog opens next"
     )
     last_prompt: str | None = Field(default=None, description="What the last model created in the app there was asked")
+    closed_folders: list[str] = Field(
+        default_factory=list, description="The folders of models closed in the app there, by name"
+    )
     pins: AppPins = Field(
         default_factory=AppPins, description="The references, folders, and prompts the person pinned there"
     )
@@ -583,6 +585,9 @@ class AppIntelligence(IntelligenceModels):
 
 
 ThemePreference = Literal["system", "light", "dark"]
+# How a list of files shows them: a line each with its details, in folders that open and close, or a grid of previews.
+FilesView = Literal["details", "grid"]
+FilesSort = Literal["name", "latest"]
 
 
 class PaneLayout(BaseModel):
@@ -597,6 +602,13 @@ class AppLayout(BaseModel):
 
     models: PaneLayout = Field(default_factory=PaneLayout)
     activity: PaneLayout = Field(default_factory=PaneLayout)
+
+
+class DialogSize(BaseModel):
+    """How large the person made one of the app's dialogs, in pixels; None for its own size that way."""
+
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
 
 
 class Appearance(BaseModel):
@@ -643,6 +655,15 @@ class AppSettings(BaseModel):
     )
     wide: AppLayout = Field(default_factory=AppLayout, description="The panes from 1100 pixels wide")
     medium: AppLayout = Field(default_factory=AppLayout, description="The panes from 640 to 1100 pixels wide")
+    dialogs: dict[str, DialogSize] = Field(
+        default_factory=dict, description="By dialog, the size the person gave it; those left at their own are left out"
+    )
+    models_view: FilesView = Field(default="details", description="How the list of models shows them")
+    models_sort: FilesSort = Field(
+        default="name",
+        description="The order the list of models shows each folder in: by name, or the latest changed first",
+    )
+    references_view: FilesView = Field(default="grid", description="How the reference library shows what is in it")
 
 
 class AppSteps(BaseModel):
@@ -683,10 +704,6 @@ class AppWorkspaces(BaseModel):
 
     current: Path | None = Field(description="None before one is picked, or once its folder is gone")
     recent: list[RecentWorkspace] = Field(description="Those opened in the app, newest first")
-    new_in: Path = Field(
-        description="Where a new workspace is made unless another folder is picked: beside the one shown, else the "
-        "one opened last, else the home folder"
-    )
 
 
 class ReferenceEntry(BaseModel):
@@ -697,6 +714,21 @@ class ReferenceEntry(BaseModel):
     kind: Literal["file", "folder"]
 
 
+class FolderReference(ReferenceEntry):
+    """A file in a pinned folder, or in a folder inside it."""
+
+    folder: str = Field(
+        description="The folder it is in, by its path in the pinned one with forward slashes; empty for that one itself"
+    )
+
+
+class ReferenceFolderPage(BaseModel):
+    """Some of what is in a pinned folder and the folders in it, in order."""
+
+    entries: list[FolderReference]
+    after: str | None = Field(description="Where the next page starts; None once everything is listed")
+
+
 class AppLibrary(AppPins):
     """What the app offers to start a request from: what was pinned and used in its directory."""
 
@@ -705,6 +737,9 @@ class AppLibrary(AppPins):
         "once, of what is still there"
     )
     last_prompt: str | None = Field(description="What the last model created in the app's workspace was asked there")
+    closed_folders: list[str] = Field(
+        default_factory=list, description="The folders of models the person closed there, by name"
+    )
     default_prompts: dict[ModelMode, DefaultPrompt] = Field(
         description="By mode, what a request that needs no prompt asks when given none, which a switch to the mode "
         "puts in the composer"

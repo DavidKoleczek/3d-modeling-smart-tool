@@ -23,6 +23,8 @@ from modeling_3d.capabilities.create_3d_model.record import (
     alive,
     load_record,
     model_files,
+    models_root,
+    name_of,
     read_events,
     write_runs,
 )
@@ -101,8 +103,8 @@ class Checking:
         self._sent = True
         try:
             report = await check.check_model(
-                self._target.name,
-                self._target.parent,
+                name_of(self._target),
+                models_root(self._target),
                 self._run.max_triangles,
                 self._run.max_draw_calls,
                 self._run.screen_size,
@@ -131,7 +133,7 @@ class InProcessRun:
         next_command: str,
         checking: Checking,
     ) -> None:
-        self.name = record.name
+        self.name = name_of(directory)
         self.directory = directory
         self.run_id = record.runs[-1].id
         self._record = record
@@ -290,7 +292,11 @@ class InProcessRun:
         run = self._run
         with contextlib.suppress(Modeling3dError):
             await check.check_model(
-                self.name, self.directory.parent, run.max_triangles, run.max_draw_calls, run.screen_size
+                self.name,
+                models_root(self.directory),
+                run.max_triangles,
+                run.max_draw_calls,
+                run.screen_size,
             )
 
     def _forward(self, event: AgentEvent) -> None:
@@ -355,7 +361,7 @@ class DetachedRun:
     """A model being created or changed in a process of its own, followed through the files that process writes."""
 
     def __init__(self, directory: Path, run_id: str, origin: str | None, next_command: str) -> None:
-        self.name = directory.name
+        self.name = name_of(directory)
         self.directory = directory
         self.run_id = run_id
         self._origin = origin

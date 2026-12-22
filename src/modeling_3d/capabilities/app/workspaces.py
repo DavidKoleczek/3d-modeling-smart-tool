@@ -24,42 +24,22 @@ def read_app_workspaces(current: Path | None, path: Path) -> AppWorkspaces:
     """The workspace `current` while it is still a folder, and those kept at `path`, each with whether it is."""
     opened = _opened_or_none(path)
     recent = [RecentWorkspace(path=workspace, missing=not workspace.is_dir()) for workspace in opened]
-    return AppWorkspaces(
-        current=current if current is not None and current.is_dir() else None,
-        recent=recent,
-        new_in=_beside(current, opened),
-    )
+    return AppWorkspaces(current=current if current is not None and current.is_dir() else None, recent=recent)
 
 
 def default_folder(current: Path | None, path: Path) -> Path:
-    """Where a new workspace is made, and the folder dialog opens, unless the person picks another folder."""
-    return _beside(current, _opened_or_none(path))
-
-
-def make_workspace(name: str, parent: Path) -> Path:
-    """Make the folder `name` in `parent` for a new workspace, and return it."""
-    name = name.strip()
-    if name in ("", ".", "..") or any(separator in name for separator in "/\\"):
-        raise Modeling3dError(f"{name!r} is not a folder's name. Name the new folder, without slashes.")
-    if not parent.is_dir():
-        raise Modeling3dError(f"{parent} is not a folder, so no workspace can be made in it. Choose another folder.")
-    target = parent / name
-    try:
-        target.mkdir()
-    except FileExistsError:
-        raise Modeling3dError(
-            f"{target} already exists. Open it with Open Workspace, or choose another name."
-        ) from None
-    except OSError as error:
-        raise Modeling3dError(f"Could not make {target}: {error}. Choose another name or folder.") from None
-    return target.resolve()
-
-
-def _beside(current: Path | None, opened: list[Path]) -> Path:
-    """Beside the workspace shown, else the one opened last, where another project of the person's is likeliest to be,
-    while that folder is there; else the home folder."""
-    nearby = [workspace.parent for workspace in [*([current] if current else []), *opened]]
+    """Where the folder dialog opens: beside the workspace shown, else the one opened last, where another project of
+    the person's is likeliest to be, while that folder is there; else the home folder."""
+    nearby = [workspace.parent for workspace in [*([current] if current else []), *_opened_or_none(path)]]
     return next((folder for folder in nearby if folder.is_dir()), Path.home())
+
+
+def make_workspace(folder: Path) -> None:
+    """Make `folder` for a new workspace, unless it is there: the person may have named one in the folder dialog."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise Modeling3dError(f"Could not make {folder}: {error}. Choose another folder.") from None
 
 
 def record_workspace(workspace: Path, path: Path) -> None:

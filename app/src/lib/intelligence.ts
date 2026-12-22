@@ -43,9 +43,14 @@ function nearestEffort(
   );
 }
 
+/** An AI model's id without its version, which its other versions share. */
+function familyOf(id: string): string {
+  return id.replace(/[\d.]+/g, "");
+}
+
 /**
- * What `run` used, as the picker offers it: its own model, else the first of its agent provider's, which can go on in
- * its session; null when the picker offers none of that agent provider's.
+ * What `run` used, as the picker offers it: its own model, else the newest version of it, else the first of its agent
+ * provider's, any of which can go on in its session; null when the picker offers none of that agent provider's.
  */
 function asOffered(
   run: IntelligenceChoice,
@@ -53,6 +58,10 @@ function asOffered(
 ): IntelligenceChoice | null {
   const model =
     models.find((candidate) => candidate.id === run.model) ??
+    // Listed from the oldest version to the newest.
+    models.findLast(
+      (candidate) => familyOf(candidate.id) === familyOf(run.model),
+    ) ??
     models.find((candidate) => candidate.agent_provider === run.agent_provider);
   if (!model) {
     return null;

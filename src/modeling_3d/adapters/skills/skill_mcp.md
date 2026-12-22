@@ -30,8 +30,8 @@ The library has no `mcp` function. The command calls `run_stdio()` in `modeling_
   request box's Shape, Rig, Color, and Detail modes, always detach, so their runs outlive the
   server, and take the agent provider, model, and reasoning effort the person picked, the models in
   the workspace to work from, and the uploads to work from.
-- `rename_3d_model` and `delete_3d_model`: the library's, on the app's workspace, which the view
-  calls once the person confirms. Delete stops a run working on the model first. Both refuse while
+- `rename_3d_model` and `delete_3d_model`: the library's, on the app's workspace. The view deletes
+  only once the person confirms. Delete stops a run working on the model first. Both refuse while
   the app's own check of the model runs.
 - `check_3d_model`: the library's, against the model's own budgets. A check still going after a
   while returns `{"checking": true}`, and calling again waits on the same check, so a check that
@@ -44,21 +44,26 @@ The library has no `mcp` function. The command calls `run_stdio()` in `modeling_
 - `list_intelligence_models` and `choose_intelligence_model`: what the view's picker offers, from
   the library's `list_intelligence_models`, and the person's last pick, which the app keeps in
   `.app-state/app.json` in its workspace's `.modeling-3d`.
-- `read_app_settings` and `save_app_settings`: how the person set the app up, its theme, pane
-  sizes, and viewport tools, kept for them in every workspace in `app-settings.json` in their
-  config directory. A setting that is not valid fails with reason `bad-settings`.
+- `read_app_settings` and `save_app_settings`: how the person set the app up, its theme, pane and
+  dialog sizes, how the lists show and are ordered, and viewport tools, kept for them in every
+  workspace in `app-settings.json` in their config directory. A setting that is not valid fails with
+  reason `bad-settings`.
 - `read_activity_steps` and `save_activity_step`: the groups of steps the person opened or closed
   in each model's activity, kept for the app's workspace in `.app-state/steps.json`, which forgets
   those of models no longer there.
+- `create_folder`, `move_folder`, and `delete_folder`: organizing the models in folders, as the
+  library's do.
+- `save_closed_folders`: the folders the person closed in the list of models, kept for the app's
+  workspace in `.app-state/app.json`, which `read_app_library` returns.
 - `read_app_folders` and `open_app_folder`: where the app keeps the person's settings, the
-  workspace it shows, and its models, and opening any of those folders, or one model's, in the
-  person's file manager.
-- `read_app_workspaces`, `open_app_workspace`, `choose_app_workspace`, `create_app_workspace`,
-  and `forget_app_workspace`: the workspace the app shows and the last 20 opened in it, kept for
+  workspace it shows, and its models, and opening any of those folders, one model's, or a folder of
+  models in the person's file manager.
+- `read_app_workspaces`, `open_app_workspace`, `choose_app_workspace`, and
+  `forget_app_workspace`: the workspace the app shows and the last 20 opened in it, kept for
   the person in `app-workspaces.json` beside `app-settings.json`; switching to one, where a path
   that is not a folder fails with reason `no-such-workspace`; the platform's folder dialog to
-  choose one, or the folder to make one in; making a new folder for one, and switching to it; and
-  dropping one from those offered, leaving its folder as it is.
+  choose one, or to pick or make a folder for a new one; and dropping one from those offered,
+  leaving its folder as it is.
 - `read_app_library` and `save_app_pins`: what the view offers to start a request from. The
   references, folders, and prompts the person pinned in the app's workspace, the last 50 files and
   folders used there, chosen there or given to its models, and the last prompt a model was created
@@ -68,9 +73,9 @@ The library has no `mcp` function. The command calls `run_stdio()` in `modeling_
   opened where files were last chosen from. Files chosen are staged as uploads and remembered as
   used.
 - `stage_reference_files`, `list_reference_folder`, and `keep_upload`: staging files and folders
-  on this machine by path as uploads, as `upload_reference` does for those the person sends; what
-  is in a folder pinned to show its files; and keeping a copy of a dropped or pasted upload to pin,
-  cleared once it is unpinned.
+  on this machine by path as uploads, as `upload_reference` does for those the person sends; the
+  files in a folder pinned to show its files and in the folders in it, a page at a time; and keeping
+  a copy of a dropped or pasted upload to pin, cleared once it is unpinned.
 
 All but `open_app` are listed only to hosts that render MCP Apps, with `visibility: ["app"]`, so
 no model sees them. Each that works in the app's workspace takes `workspace`, the one the view

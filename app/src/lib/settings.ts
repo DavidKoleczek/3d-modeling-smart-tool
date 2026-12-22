@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
 
-import { readAppSettings, saveAppSettings, type AppSettings } from "@/lib/api";
+import {
+  readAppSettings,
+  saveAppSettings,
+  type AppSettings,
+  type DialogSize,
+} from "@/lib/api";
 import { customized, PRESETS, type Appearance } from "@/lib/appearance";
 import { describe } from "@/lib/errors";
 import { setThemePreference } from "@/lib/theme";
@@ -24,6 +29,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     models: { size: null, open: true },
     activity: { size: null, open: true },
   },
+  dialogs: {},
+  models_view: "details",
+  models_sort: "name",
+  references_view: "grid",
 };
 
 type State = {
@@ -104,12 +113,26 @@ export function adjustAppearance(modelId: string, change: Partial<Appearance>) {
   });
 }
 
-/** Put every pane back to its default size, open. */
+/** Keep the size the person gave the dialog `name`, or with null put it back to its own. */
+export function resizeDialog(name: string, size: DialogSize | null) {
+  updateSettings((current) => {
+    const dialogs = { ...current.dialogs };
+    if (size === null) {
+      delete dialogs[name];
+    } else {
+      dialogs[name] = size;
+    }
+    return { ...current, dialogs };
+  });
+}
+
+/** Put every pane back to its default size, open, and every dialog to its own. */
 export function resetLayout() {
   updateSettings((current) => ({
     ...current,
     wide: DEFAULT_SETTINGS.wide,
     medium: DEFAULT_SETTINGS.medium,
+    dialogs: DEFAULT_SETTINGS.dialogs,
   }));
   set({ ...state, layouts: state.layouts + 1 });
 }

@@ -375,6 +375,35 @@ async def test_a_fresh_session_is_told_to_read_the_project_s_guidance_beside_its
     assert str(working_directory / "garden" / ".modeling-3d" / "AGENTS.md") in elsewhere.runs[0].request.prompt
 
 
+async def test_a_model_in_a_folder_is_built_checked_and_changed_by_its_name_there(working_directory: Path) -> None:
+    root = working_directory / ".modeling-3d"
+    lib.create_folder("animals")
+    (root / "AGENTS.md").write_text("Models face -Z.", encoding="utf-8")
+
+    last, made, agent, _ = await run_to_end(builds_a_box, name="Animals/arctic/bear")
+    lib.move_folder("animals", "zoo")
+    _, changed, resuming, _ = await run_to_end(
+        builds_a_box, prompt="Rounder ears", name="zoo/arctic/bear", resume_session=True
+    )
+
+    # The folder is the one there, whatever its case in the name given, and the one that was not is made.
+    assert (made.name, made.directory) == ("animals/arctic/bear", root / "animals" / "arctic" / "bear")
+    assert last.data["name"] == "animals/arctic/bear"
+    assert "--name animals/arctic/bear --resume-session true" in last.data["next"]
+    assert f"--name animals/arctic/bear --workspace {working_directory}`" in agent.runs[0].request.prompt
+    assert constants.READ_GUIDANCE.format(path=root / "AGENTS.md") in agent.runs[0].request.prompt
+    moved = constants.MOVED.format(
+        old="animals/arctic/bear",
+        name="zoo/arctic/bear",
+        directory=root / "zoo" / "arctic" / "bear",
+        workspace=working_directory,
+    )
+    assert resuming.runs[0].request.prompt.startswith(f"{moved}\n\nRounder ears")
+    assert check.covers(changed.directory)
+    assert lib.check_3d_model("zoo/arctic/bear", checks=["triangles"]).name == "zoo/arctic/bear"
+    assert [model.name for model in lib.list_3d_models().models] == ["zoo/arctic/bear"]
+
+
 async def test_a_session_goes_on_with_another_model_of_its_agent_provider() -> None:
     await run_to_end(name="bear", agent_provider="codex", model="gpt-6.1-sol")
 

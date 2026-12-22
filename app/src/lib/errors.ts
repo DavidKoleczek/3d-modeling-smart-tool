@@ -6,6 +6,7 @@ export type FailureReason =
   | "invalid-name"
   | "name-in-use"
   | "no-such-model"
+  | "no-such-folder"
   | "no-such-session"
   | "session-unavailable"
   | "missing-reference"
@@ -59,11 +60,13 @@ function worded(error: AppError): string | null {
     case "workspace-changed":
       return "The app had switched to another workspace, so that wasn't done. Try it again here.";
     case "invalid-name":
-      return "A name can use letters, digits, dots, dashes, and underscores, and starts with a letter or digit.";
+      return "A name can use letters, digits, dots, dashes, and underscores, and starts with a letter or digit. A folder can't go inside itself.";
     case "name-in-use":
-      return `${model} is already taken in this folder. Choose another name.`;
+      return `${model} is already taken. Choose another name.`;
     case "no-such-model":
-      return `${model} isn't in this folder anymore.`;
+      return `${model} isn't in this workspace anymore.`;
+    case "no-such-folder":
+      return "That folder isn't there anymore.";
     case "no-such-session":
       return `${model} has no agent session like that. Switch Continue session off to change it in a fresh one.`;
     case "session-unavailable":

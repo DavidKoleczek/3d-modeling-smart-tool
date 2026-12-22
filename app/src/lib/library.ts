@@ -5,6 +5,7 @@ import {
   readAppLibrary,
   readReferenceFile,
   saveAppPins,
+  saveClosedFolders,
   type AppLibrary,
   type AppPins,
   type ModelMode,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/api";
 import { describe } from "@/lib/errors";
 import { shrinkImage } from "@/lib/images";
+import { baseName } from "@/lib/paths";
 import { pathSource, sourceOf, type Reference } from "@/lib/references";
 
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
@@ -24,8 +26,14 @@ const EMPTY: AppLibrary = {
   prompts: [],
   used: [],
   last_prompt: null,
+  closed_folders: [],
   default_prompts: {},
 };
+
+/** Whether the file at `path` is an image the app shows. */
+export function isImage(path: string): boolean {
+  return IMAGE.test(path);
+}
 
 /** Something in the library to pick: a model here, or a file or folder on this machine by its path. */
 export type LibraryItem =
@@ -118,6 +126,23 @@ function changePins(change: (pins: AppPins) => AppPins) {
     });
 }
 
+/** Resolves once the pins made so far are kept, as the server lists only a folder it knows is pinned. */
+export function pinsKept(): Promise<unknown> {
+  return saving;
+}
+
+/** Close folders of models in the list, or open them, at once, and keep it for the workspace. */
+export function changeClosedFolders(change: (closed: string[]) => string[]) {
+  const library = state.library ?? EMPTY;
+  const closed = change(library.closed_folders);
+  set({ library: { ...library, closed_folders: closed } });
+  const asked = generation;
+  saving = saving
+    .then(() => (asked === generation ? saveClosedFolders(closed) : undefined))
+    // Losing which folders were closed costs only closing them again.
+    .catch(() => {});
+}
+
 export function modelItem(name: string): LibraryItem {
   return { key: `model:${name}`, kind: "model", name };
 }
@@ -143,11 +168,6 @@ export function keepOrder(
       .filter((item) => at.has(item.key))
       .sort((a, b) => (at.get(a.key) ?? 0) - (at.get(b.key) ?? 0)),
   ];
-}
-
-/** The last part of a path, as a name to show. */
-export function baseName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
 /** The pinned references as items to pick, leaving out models pinned in another directory. */
@@ -297,7 +317,7 @@ export function useThumbnail(path: string | null): string | null {
     url: string | null;
   } | null>(null);
   useEffect(() => {
-    if (path === null || !IMAGE.test(path)) {
+    if (path === null || !isImage(path)) {
       return;
     }
     let thumbnail = thumbnails.get(path);

@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import type { ModelSummary } from "@/lib/api";
 import { describe } from "@/lib/errors";
 import { pinnedKeys, togglePinOf, useLibrary } from "@/lib/library";
+import { baseName } from "@/lib/paths";
 import { sourceOf, type Reference, type References } from "@/lib/references";
 import { counted } from "@/lib/stats";
 import { cn } from "@/lib/utils";
@@ -85,7 +86,9 @@ export function ReferenceChips({ references }: { references: References }) {
           const label = (
             <>
               <ReferenceIcon reference={reference} />
-              <span className="max-w-32 truncate">{reference.name}</span>
+              <span className="max-w-32 truncate">
+                {baseName(reference.name)}
+              </span>
             </>
           );
           return (
@@ -214,7 +217,7 @@ export function ReferenceTray({
                   reference.error ? "text-danger" : "text-ink-muted",
                 )}
               >
-                <span className="truncate">{reference.name}</span>
+                <span className="truncate">{baseName(reference.name)}</span>
                 {detail(reference) && (
                   <span className="ml-auto shrink-0">{detail(reference)}</span>
                 )}

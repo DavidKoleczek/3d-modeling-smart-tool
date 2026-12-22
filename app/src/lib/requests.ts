@@ -162,3 +162,6 @@ export function referencesStartedWith(steps: Step[]): string[] {
   }
   return [];
 }
+
+/** What a new model starts from: models to work from, and the folder it goes in, "" for the top. */
+export type NewModelStart = { models?: string[]; folder?: string };

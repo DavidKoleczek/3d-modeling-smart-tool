@@ -1,18 +1,18 @@
 [project]
 name = "modeling-3d"
-version = "0.7.0"
+version = "0.8.0"
 description = "Creates and edits 3D models from a description of what to build"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi>=0.149.0,<0.166.0",
+    "fastapi>=0.149.0,<0.169.0",
     "mcp>=2.3.0,<3.0.0",
     "pydantic>=2.14,<3.0",
     "pyyaml>=6.0.3,<7.0.0",
     "typer>=0.29.0,<0.30.0",
-    "uvicorn>=0.54.0,<0.56.0",
+    "uvicorn>=0.54.0,<0.59.0",
     "websockets>=17.3,<18.0",
 ]
 
@@ -24,11 +24,11 @@ modeling-3d = "modeling_3d.cli:main"
 
 [project.optional-dependencies]
 codex = ["openai-codex>=0.177.0,<1.0.0"]
-claude = ["claude-agent-sdk>=0.2.168,<0.3.0"]
+claude = ["claude-agent-sdk>=0.2.201,<0.3.0"]
 all = ["modeling-3d[codex,claude]"]
 
 [build-system]
-requires = ["uv_build>=0.13.13,<0.14.0"]
+requires = ["uv_build>=0.13.16,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
@@ -40,9 +40,8 @@ default-groups = "all"
 exclude-newer = "5 days"
 
 [tool.uv.exclude-newer-package]
-# Allow the SDK and its matching runtime through 0.177.1 until both clear the cooldown.
-openai-codex = "2026-12-11T06:05:00Z"
-openai-codex-cli-bin = "2026-12-11T06:05:00Z"
+# Allow the SDK through 0.2.201, the first whose runtime knows Opus 5.6, until it clears the cooldown.
+claude-agent-sdk = "2026-12-21T21:00:00Z"
 
 [dependency-groups]
 # Every agent provider, so `uv run` type checks and tests each implementation without asking for extras.

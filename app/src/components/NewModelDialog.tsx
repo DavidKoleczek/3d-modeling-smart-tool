@@ -19,14 +19,16 @@ import { LoadingMark } from "@/components/ui/loading-mark";
 import { createModel, type ModelRequest, type ModelSummary } from "@/lib/api";
 import { describe } from "@/lib/errors";
 import { effortLabel, useIntelligence } from "@/lib/intelligence";
-import { NAME, shortDirectory, suggestName } from "@/lib/models";
+import { modelNameProblem, shortDirectory, suggestName } from "@/lib/models";
+import { folderOf } from "@/lib/paths";
 import { refreshLibrary, useLibrary } from "@/lib/library";
 import { lastPrompt } from "@/lib/prompts";
 import { takesReferences, useReferences } from "@/lib/references";
+import type { NewModelStart } from "@/lib/requests";
 import { cn, submitsOnEnter } from "@/lib/utils";
 
-/** Asks the dialog to open, starting from `model` when one is named. */
-export type NewModelRequest = { id: number; model?: string };
+/** Asks the dialog to open, on a new model that starts from what it names. */
+export type NewModelRequest = NewModelStart & { id: number };
 
 /** The budgets as typed, each empty to keep the value shown. */
 type TypedBudgets = {
@@ -113,6 +115,7 @@ export function NewModelDialog({
   onOpenChange,
   request,
   models,
+  folders,
   directory,
   onCreated,
 }: {
@@ -120,6 +123,8 @@ export function NewModelDialog({
   onOpenChange: (open: boolean) => void;
   request: NewModelRequest;
   models: ModelSummary[];
+  /** The folders the models are in, by name. */
+  folders: string[];
   directory: string | null;
   /** Called once the model asked for starts, while this is still open. */
   onCreated: (name: string) => void;
@@ -151,16 +156,30 @@ export function NewModelDialog({
     }
   }, [open, typedPrompt]);
 
-  // A request to start from a model adds it once, when it arrives.
+  // A request to start from models adds them once, when it arrives.
   if (request.id !== handled) {
     setHandled(request.id);
-    if (request.model) {
-      references.addModel(request.model);
+    for (const model of request.models ?? []) {
+      references.addModel(model);
+    }
+    // A name the person typed keeps the folder they gave it, unless they now ask for a model in another.
+    if (typedName !== null && folderOf(typedName) !== (request.folder ?? "")) {
+      setTypedName(null);
     }
   }
 
-  const name = typedName ?? (prompt.trim() ? suggestName(prompt, models) : "");
-  const badName = name !== "" && !NAME.test(name);
+  const name =
+    typedName ??
+    (prompt.trim()
+      ? suggestName(prompt, request.folder ?? "", models, folders)
+      : "");
+  const nameProblem =
+    name === "" ? null : modelNameProblem(name, models, folders);
+  const badName = nameProblem !== null;
+  const folder = folderOf(name);
+  const newFolder =
+    folder !== "" &&
+    !folders.some((each) => each.toLowerCase() === folder.toLowerCase());
   // Ignoring case, as the directory does on Windows and macOS.
   const taken = models.find(
     (model) => model.name.toLowerCase() === name.toLowerCase(),
@@ -222,6 +241,7 @@ export function NewModelDialog({
         subtitle={directory ? `In ${shortDirectory(directory)}` : undefined}
         initialFocus={described}
         keepMounted
+        resizable="new-model"
         className="sm:max-w-400"
       >
         <ErrorBoundary what="New model" className="p-5">
@@ -235,7 +255,11 @@ export function NewModelDialog({
                 aria-label="Library"
                 className="order-last flex min-h-96 flex-col border-line bg-canvas max-sm:border-t sm:order-0 sm:min-h-0 sm:border-r"
               >
-                <ReferenceLibrary references={references} models={models} />
+                <ReferenceLibrary
+                  open={open}
+                  references={references}
+                  models={models}
+                />
               </section>
               <div className="flex flex-col gap-4 p-5 sm:overflow-y-auto">
                 <div>
@@ -319,17 +343,18 @@ export function NewModelDialog({
                     className="mono-value"
                   />
                   {badName ? (
-                    <Help error>
-                      Use letters, digits, dots, dashes, and underscores,
-                      starting with a letter or digit.
+                    <Help error>{nameProblem}</Help>
+                  ) : taken ? (
+                    <Help>
+                      {taken.name} already exists, so this changes it, in a
+                      fresh agent session.
                     </Help>
+                  ) : newFolder ? (
+                    <Help>It goes in a new folder, {folder}.</Help>
                   ) : (
-                    taken && (
-                      <Help>
-                        {taken.name} already exists, so this changes it, in a
-                        fresh agent session.
-                      </Help>
-                    )
+                    <Help>
+                      Put a folder before it to file it there, like props/bear.
+                    </Help>
                   )}
                 </div>
                 <div>

@@ -44,11 +44,12 @@ root = tkinter.Tk()
 root.withdraw()
 root.attributes("-topmost", True)
 root.update()
-if kind == "folder":
-    chosen = filedialog.askdirectory(parent=root, initialdir=directory, title=title, mustexist=True)
-    print(json.dumps([chosen] if chosen else []))
-else:
+if kind == "files":
     print(json.dumps(list(filedialog.askopenfilenames(parent=root, initialdir=directory, title=title))))
+else:
+    must_exist = kind == "folder"
+    chosen = filedialog.askdirectory(parent=root, initialdir=directory, title=title, mustexist=must_exist)
+    print(json.dumps([chosen] if chosen else []))
 """
 
 
@@ -62,12 +63,13 @@ def choose_files(directory: Path, title: str, instead: str) -> list[Path]:
     return _ask(directory, title, "files", instead)
 
 
-def choose_folder(directory: Path, title: str, instead: str) -> Path | None:
+def choose_folder(directory: Path, title: str, instead: str, must_exist: bool = True) -> Path | None:
     """Ask the person for a folder in their platform's folder dialog, opened at `directory`; None when they cancel.
 
-    `instead` says what to do when the dialog cannot show.
+    `instead` says what to do when the dialog cannot show. Unless `must_exist`, the folder may be one named in the
+    dialog that is not there yet, where the platform's dialog takes a name.
     """
-    chosen = _ask(directory, title, "folder", instead)
+    chosen = _ask(directory, title, "folder" if must_exist else "new-folder", instead)
     return chosen[0] if chosen else None
 
 

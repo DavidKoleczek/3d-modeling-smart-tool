@@ -12,15 +12,11 @@ import { PromptPicker } from "@/components/PromptPicker";
 import { ReferenceLibrary } from "@/components/ReferenceLibrary";
 import { ReferenceChips } from "@/components/References";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { CropMarks } from "@/components/ui/empty-state";
 import { Help } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { LoadingMark } from "@/components/ui/loading-mark";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { openAppFolder, type ModelMode, type ModelSummary } from "@/lib/api";
@@ -28,6 +24,7 @@ import { describe } from "@/lib/errors";
 import type { Intelligence } from "@/lib/intelligence";
 import { refreshLibrary, useLibrary } from "@/lib/library";
 import { shortDirectory } from "@/lib/models";
+import { baseName } from "@/lib/paths";
 import { defaultPrompt } from "@/lib/prompts";
 import { takesReferences, useReferences } from "@/lib/references";
 import {
@@ -98,6 +95,7 @@ export function Composer({
   const [canned, setCanned] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const references = useReferences(models);
   const { addFiles } = references;
@@ -127,6 +125,7 @@ export function Composer({
     onTaken(handoff.id);
   }, [handoff, model.id, addFiles, onTaken]);
   const running = model.status === "running";
+  const called = baseName(model.name);
   const { intelligence } = next;
   const session = sessionOf(model, next);
   // Every mode but shaping has a built model to work out what to do with.
@@ -298,48 +297,47 @@ export function Composer({
             running
               ? "Steer the agent, like make the legs longer"
               : unasked && next.mode === "rig"
-                ? `Describe what moves on ${model.name} and how, or send to let the agent work it out`
+                ? `Describe what moves on ${called} and how, or send to let the agent work it out`
                 : unasked && next.mode === "color"
-                  ? `Describe the colors ${model.name} should take, or send to let the agent work them out`
+                  ? `Describe the colors ${called} should take, or send to let the agent work them out`
                   : unasked
-                    ? `Describe the detail to paint on ${model.name}, or send to let the agent work it out`
+                    ? `Describe the detail to paint on ${called}, or send to let the agent work it out`
                     : model.status === null
-                      ? `Describe what ${model.name} should be`
-                      : `Describe a change to ${model.name}`
+                      ? `Describe what ${called} should be`
+                      : `Describe a change to ${called}`
           }
           aria-label={running ? "Message to the agent" : "What to change"}
           className="block field-sizing-content max-h-40 min-h-10 w-full resize-none bg-transparent text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
         />
         <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1">
           {!running && (
-            <div className="mr-auto flex shrink-0 items-center gap-1">
-              <Popover>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      size="sm"
-                      icon
-                      aria-label="References"
-                      title="Pick references to work from: pinned, models here, and folders; you can also drop or paste them"
+            <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1">
+              <Button
+                size="sm"
+                icon
+                aria-label="References"
+                title="Pick references to work from: pinned, models here, and folders; you can also drop or paste them"
+                onClick={() => setPicking(true)}
+              >
+                <Icon name="attach" />
+              </Button>
+              <Dialog open={picking} onOpenChange={setPicking}>
+                <DialogContent
+                  title="References"
+                  subtitle={`For ${called}`}
+                  resizable="references"
+                  className="sm:max-w-240"
+                >
+                  <div className="flex min-h-0 flex-1 sm:basis-200">
+                    <ReferenceLibrary
+                      open={picking}
+                      references={references}
+                      models={models}
+                      exclude={model.name}
                     />
-                  }
-                >
-                  <Icon name="attach" />
-                </PopoverTrigger>
-                <PopoverContent
-                  side="top"
-                  align="start"
-                  label="References"
-                  className="w-[min(38rem,calc(100vw-1rem))] p-0"
-                >
-                  <ReferenceLibrary
-                    references={references}
-                    models={models}
-                    exclude={model.name}
-                    compact
-                  />
-                </PopoverContent>
-              </Popover>
+                  </div>
+                </DialogContent>
+              </Dialog>
               <PromptPicker
                 mode={next.mode}
                 field={field}
@@ -370,21 +368,21 @@ export function Composer({
                     label: MODE_LABELS.rig,
                     disabled: model.built
                       ? undefined
-                      : `${model.name} can be rigged once it's built`,
+                      : `${called} can be rigged once it's built`,
                   },
                   {
                     value: "color",
                     label: MODE_LABELS.color,
                     disabled: model.built
                       ? undefined
-                      : `${model.name} can be colored once it's built`,
+                      : `${called} can be colored once it's built`,
                   },
                   {
                     value: "detail",
                     label: MODE_LABELS.detail,
                     disabled: model.built
                       ? undefined
-                      : `${model.name} can be detailed once it's built`,
+                      : `${called} can be detailed once it's built`,
                   },
                 ]}
               />
