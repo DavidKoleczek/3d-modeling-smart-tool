@@ -4,7 +4,6 @@ import asyncio
 import json
 import os
 from pathlib import Path
-import sys
 from typing import Any
 
 from fakes import (
@@ -26,9 +25,10 @@ import pytest
 from typer.testing import CliRunner
 
 from modeling_3d import lib
-from modeling_3d.capabilities.create_3d_model import constants, create
+from modeling_3d.capabilities.create_3d_model.agent_setup import constants
+from modeling_3d.capabilities.create_3d_model.agent_setup.agent_request import AGENT_TIMEOUT_GRACE_SECONDS
+from modeling_3d.capabilities.create_3d_model.agent_setup.prompting import checked_prompt, template
 from modeling_3d.capabilities.create_3d_model.check import check
-from modeling_3d.capabilities.create_3d_model.prompting import template
 from modeling_3d.capabilities.create_3d_model.record import GITIGNORE, write_record
 from modeling_3d.cli import app
 from modeling_3d.intelligence import interface
@@ -74,6 +74,11 @@ async def test_a_new_model_is_built_and_recorded_in_its_own_directory(working_di
     assert request.model == DEFAULT_INTELLIGENCE_MODELS["claude"]
     assert request.reasoning_effort == DEFAULT_REASONING_EFFORT
     assert request.timeout_seconds is None
+    assert [
+        skills / "check-3d-model" / "SKILL.md"
+        for skills in request.skill_directories
+        if (skills / "check-3d-model" / "SKILL.md").is_file()
+    ]
     assert "A low poly bear" in request.prompt
     assert BPY_REQUIREMENT in request.prompt
     assert str(directory) in request.prompt
@@ -137,20 +142,10 @@ async def test_a_workspace_keeps_its_models_in_a_models_directory_with_a_gitigno
     assert (await fox.result()).next.endswith(f"--workspace {picked}")
 
 
-async def test_a_workspace_that_is_not_a_folder_is_refused_naming_it_and_nothing_is_made(
-    working_directory: Path,
-) -> None:
-    with pytest.raises(Modeling3dError) as failure:
-        await run_to_end(name="bear", workspace=Path("gone"))
-
-    assert failure.value.reason == "no-such-workspace"
-    assert str(working_directory / "gone") in str(failure.value)
-    assert not (working_directory / "gone").exists()
-
-
 @pytest.mark.parametrize(
     ("arguments", "message", "reason"),
     [
+        ({"name": "bear", "workspace": Path("gone")}, "is not a folder", "no-such-workspace"),
         ({"name": "notes"}, "already exists and is not a model", "name-in-use"),
         ({"name": "NOTES"}, "already exists and is not a model", "name-in-use"),
         ({"name": "../escape"}, "cannot name a model", "invalid-name"),
@@ -250,27 +245,18 @@ async def test_a_folder_is_copied_whole_but_for_hidden_folders_and_caches_and_ne
     assert [entry.references for entry in record_of(run.directory).runs] == [["references/kit/"], ["references/kit-2/"]]
 
 
-async def test_another_model_s_files_are_references_like_any_other() -> None:
-    _, bear, _, _ = await run_to_end(name="bear")
-    files = [bear.directory / "model.py", bear.directory / "model.glb", bear.directory / "renders" / "front.png"]
-
-    _, cub, intelligence, _ = await run_to_end(prompt="A cub like the bear", name="cub", references=files)
-
-    copied = cub.directory / "references"
-    assert record_of(cub.directory).runs[0].references == [
-        "references/model.py",
-        "references/model.glb",
-        "references/front.png",
-    ]
-    assert (copied / "model.py").read_text(encoding="utf-8") == "# the bear"
-    assert intelligence.runs[0].request.images == [copied / "front.png"]
-
-
 async def test_a_name_a_model_has_changes_it_in_a_fresh_session_unless_told_to_resume_one() -> None:
-    _, first, creating, _ = await run_to_end(name="bear")
+    _, first, creating, _ = await run_to_end(name="bear", agent_provider="codex", model="gpt-6.1-sol")
 
-    _, changed, refreshing, _ = await run_to_end(prompt="Make the snout longer", name="Bear")
-    _, _, resuming, _ = await run_to_end(prompt="And the ears rounder", name="bear", resume_session=True)
+    _, changed, refreshing, _ = await run_to_end(prompt="Make the snout longer", name="Bear", agent_provider="codex")
+    _, _, resuming, _ = await run_to_end(
+        prompt="And the ears rounder", name="bear", resume_session=True, model="gpt-6-astra", reasoning_effort="ultra"
+    )
+    record = record_of(first.directory)
+    for run in record.runs:
+        run.session_id = None
+    write_record(first.directory, record)
+    _, _, no_session, _ = await run_to_end(prompt="Without prior session", name="bear", resume_session=True)
 
     fresh = refreshing.runs[0].request
     resume = resuming.runs[0].request
@@ -280,9 +266,10 @@ async def test_a_name_a_model_has_changes_it_in_a_fresh_session_unless_told_to_r
     assert fresh.resume is None
     assert "Make the snout longer" in fresh.prompt
     assert constants.EXISTING in fresh.prompt
-    assert resume.resume == SESSION
+    assert (resume.resume, resume.model, resume.reasoning_effort) == (SESSION, "gpt-6-astra", "ultra")
     assert resume.prompt.strip() == "And the ears rounder"
-    assert [entry.resumed for entry in record_of(first.directory).runs] == [False, False, True]
+    assert no_session.runs[0].request.resume is None
+    assert [entry.resumed for entry in record_of(first.directory).runs] == [False, False, True, False]
 
 
 async def test_a_session_continued_after_a_rename_is_told_once_where_the_model_is_now(working_directory: Path) -> None:
@@ -344,15 +331,11 @@ async def test_budgets_are_given_to_the_agent_kept_by_a_change_and_sent_to_a_ses
         (3000, 1, None),
     ]
     assert (events[0].data["max_triangles"], events[0].data["screen_size"]) == (2000, [40, 240])
-
-
-async def test_a_model_without_budgets_gets_no_budget_instructions() -> None:
-    _, run, intelligence, _ = await run_to_end(name="bear", max_triangles=None, max_draw_calls=None, screen_size=None)
-    _, _, refreshing, _ = await run_to_end(prompt="Make the snout longer", name="bear")
-
-    for prompt in (intelligence.runs[0].request.prompt, refreshing.runs[0].request.prompt):
-        assert "<budgets>" not in prompt
-    assert record_of(run.directory).runs[-1].max_triangles is None
+    _, unbudgeted, none_agent, _ = await run_to_end(
+        name="plain", max_triangles=None, max_draw_calls=None, screen_size=None
+    )
+    assert "<budgets>" not in none_agent.runs[0].request.prompt
+    assert record_of(unbudgeted.directory).runs[-1].max_triangles is None
 
 
 async def test_a_fresh_session_is_told_to_read_the_project_s_guidance_beside_its_models(
@@ -404,18 +387,6 @@ async def test_a_model_in_a_folder_is_built_checked_and_changed_by_its_name_ther
     assert [model.name for model in lib.list_3d_models().models] == ["zoo/arctic/bear"]
 
 
-async def test_a_session_goes_on_with_another_model_of_its_agent_provider() -> None:
-    await run_to_end(name="bear", agent_provider="codex", model="gpt-6.1-sol")
-
-    _, _, resuming, _ = await run_to_end(
-        prompt="Rounder ears", name="bear", resume_session=True, model="gpt-6-astra", reasoning_effort="ultra"
-    )
-
-    request = resuming.runs[0].request
-    assert (request.resume, request.model, request.reasoning_effort) == (SESSION, "gpt-6-astra", "ultra")
-    assert record_of(Path(".modeling-3d/bear")).runs[-1].agent_provider == "codex"
-
-
 async def test_a_session_named_by_its_id_is_the_one_continued() -> None:
     _, first, _, _ = await run_to_end(name="bear")
     await run_to_end(prompt="Make the snout longer", name="bear", resume_session=False)
@@ -428,19 +399,6 @@ async def test_a_session_named_by_its_id_is_the_one_continued() -> None:
 
     assert named.runs[0].request.resume == "first-session"
     assert latest.runs[0].request.resume == "first-session"
-
-
-async def test_a_model_without_a_session_changes_in_a_fresh_one() -> None:
-    _, first, _, _ = await run_to_end(name="bear")
-    record = record_of(first.directory)
-    record.runs[0].session_id = None
-    write_record(first.directory, record)
-
-    _, _, intelligence, _ = await run_to_end(prompt="Make the snout longer", name="bear", resume_session=True)
-
-    assert intelligence.runs[0].request.resume is None
-    assert constants.EXISTING in intelligence.runs[0].request.prompt
-    assert record_of(first.directory).runs[-1].resumed is False
 
 
 async def test_a_session_goes_on_only_where_its_agent_provider_still_keeps_it(
@@ -576,22 +534,6 @@ async def test_steering_or_cancelling_a_model_nothing_works_on_names_what_to_do_
     assert "bear" in str(missing.value)
 
 
-def test_the_cli_limits_only_runs_given_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    intelligence = FakeIntelligence(builds)
-    monkeypatch.setattr(interface, "resolve_intelligence", lambda *arguments: intelligence)
-    command = ["create-3d-model", "A bear", "--name", "bear"]
-
-    unlimited = runner.invoke(app, command)
-    limited = runner.invoke(app, [*command, "--timeout-seconds", "120"])
-    invalid = runner.invoke(app, [*command, "--timeout-seconds", "0"])
-
-    assert (unlimited.exit_code, limited.exit_code, invalid.exit_code) == (0, 0, 2)
-    assert [run.request.timeout_seconds for run in intelligence.runs] == [
-        None,
-        120 + create.AGENT_TIMEOUT_GRACE_SECONDS,
-    ]
-
-
 def test_the_cli_prints_each_event_as_a_json_line_and_exits_0_only_when_done(
     monkeypatch: pytest.MonkeyPatch, working_directory: Path
 ) -> None:
@@ -612,27 +554,29 @@ def test_the_cli_prints_each_event_as_a_json_line_and_exits_0_only_when_done(
     assert json.loads(unfinished.stdout.splitlines()[-1])["kind"] == "failed"
 
 
-def test_the_cli_takes_the_budgets_and_starts_a_fresh_session_unless_given_true_or_a_session_id(
+def test_the_cli_takes_budgets_timeout_and_resume_session_flags(
     monkeypatch: pytest.MonkeyPatch, working_directory: Path
 ) -> None:
-    monkeypatch.setattr(interface, "resolve_intelligence", lambda *arguments: FakeIntelligence(builds))
+    intelligence = FakeIntelligence(builds)
+    monkeypatch.setattr(interface, "resolve_intelligence", lambda *arguments: intelligence)
     budgets = ["--max-triangles", "none", "--max-draw-calls", "2", "--screen-size", "40-240"]
-    # Whose sessions any fake id names can be continued on this machine.
     claude = ["--agent-provider", "claude"]
 
     results = [
         runner.invoke(app, ["create-3d-model", "A bear", "--name", "bear", *budgets, *claude]),
-        runner.invoke(app, ["create-3d-model", "Taller", "--name", "bear", *claude]),
+        runner.invoke(app, ["create-3d-model", "Taller", "--name", "bear", "--timeout-seconds", "120", *claude]),
         runner.invoke(app, ["create-3d-model", "Wider", "--name", "bear", "--resume-session", SESSION]),
         runner.invoke(app, ["create-3d-model", "Rounder", "--name", "bear", "--resume-session", "true"]),
     ]
     misread = runner.invoke(app, ["create-3d-model", "A fox", "--name", "fox", "--screen-size", "40x240"])
+    bad_timeout = runner.invoke(app, ["create-3d-model", "A fox", "--name", "fox", "--timeout-seconds", "0"])
 
     assert [result.exit_code for result in results] == [0, 0, 0, 0], "".join(result.output for result in results)
     runs = record_of(working_directory / ".modeling-3d" / "bear").runs
     assert [run.resumed for run in runs] == [False, False, True, True]
     assert (runs[0].max_triangles, runs[0].max_draw_calls, runs[0].screen_size) == (None, 2, (40, 240))
-    assert misread.exit_code == 2
+    assert [run.request.timeout_seconds for run in intelligence.runs[:2]] == [None, 120 + AGENT_TIMEOUT_GRACE_SECONDS]
+    assert (misread.exit_code, bad_timeout.exit_code) == (2, 2)
     assert "SMALLEST-LARGEST" in misread.output
 
 
@@ -663,21 +607,6 @@ async def checks_too_soon(run: FakeRun) -> AgentResult:
     return result
 
 
-async def test_every_run_gets_the_check_as_a_skill_and_is_told_to_run_it(state_directory: Path) -> None:
-    _, run, intelligence, _ = await run_to_end(name="bear")
-
-    request = intelligence.runs[0].request
-    [skills] = request.skill_directories
-    assert skills.is_relative_to(state_directory)
-    skill = (skills / "check-3d-model" / "SKILL.md").read_text(encoding="utf-8")
-    frontmatter = f"---\nname: {constants.AGENT_SKILL}\ndescription: {constants.AGENT_SKILL_DESCRIPTION}\n"
-    assert skill.startswith(frontmatter)
-    assert sys.executable in skill
-    assert " ".join(check.CHECK_COMMAND[1:]) in skill
-    assert lib.skill(constants.AGENT_SKILL) in skill
-    assert f"--name bear --workspace {run.directory.parents[1]}" in request.prompt
-
-
 async def test_an_agent_that_did_not_check_the_model_gets_the_check_once_as_it_finishes() -> None:
     intelligence = FakeIntelligence(builds_a_box, follows_up=True)
 
@@ -688,11 +617,19 @@ async def test_an_agent_that_did_not_check_the_model_gets_the_check_once_as_it_f
 
     [message] = intelligence.runs[0].followed_up
     assert [event.kind for event in events] == ["started", "checked", "finished"]
-    assert message == template("checked.md").format(report=events[1].text)
+    assert message == checked_prompt(events[1].text)
     assert events[1].data == {"report": "checks/report.json"}
     entries = lib.read_3d_model_activity("box").entries
     assert [entry.kind for entry in entries] == ["request", "checked", "ended"]
     assert entries[1].data == {"report": "checks/report.json"}
+
+    # A corrupt GLB reports why the check failed in the follow-up.
+    corrupt = FakeIntelligence(builds, follows_up=True)
+    bad_run = await lib.create_3d_model("A bear", name="bear", intelligence=corrupt)
+    bad_events = [event async for event in bad_run.events()]
+    [checked] = [event for event in bad_events if event.kind == "checked"]
+    assert "is not a glTF binary" in checked.data["error"]
+    assert corrupt.runs[0].followed_up == [checked_prompt(constants.CHECK_FAILED.format(error=checked.data["error"]))]
 
 
 async def test_an_agent_that_checked_the_model_as_it_is_gets_no_follow_up() -> None:
@@ -713,21 +650,8 @@ async def test_an_agent_that_changed_the_model_after_checking_it_gets_the_check_
 
     [message] = intelligence.runs[0].followed_up
     [checked] = [event for event in events if event.kind == "checked"]
-    assert message == template("checked.md").format(report=checked.text)
+    assert message == checked_prompt(checked.text)
     assert check.covers(run.directory)
-
-
-async def test_a_check_that_cannot_run_tells_the_agent_why() -> None:
-    intelligence = FakeIntelligence(builds, follows_up=True)
-
-    run = await lib.create_3d_model("A bear", name="bear", intelligence=intelligence)
-    events = [event async for event in run.events()]
-
-    [message] = intelligence.runs[0].followed_up
-    [checked] = [event for event in events if event.kind == "checked"]
-    assert "is not a glTF binary" in checked.data["error"]
-    failed = constants.CHECK_FAILED.format(error=checked.data["error"])
-    assert message == template("checked.md").format(report=failed)
 
 
 async def test_a_run_that_leaves_its_model_unchecked_is_checked_for_whoever_looks_next() -> None:

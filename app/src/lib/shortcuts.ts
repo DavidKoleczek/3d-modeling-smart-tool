@@ -11,7 +11,7 @@ function typing(target: EventTarget | null): boolean {
   return (
     target.isContentEditable ||
     target.closest(
-      "input, textarea, select, [role=dialog], [role=menu], [role=listbox]",
+      "input, textarea, select, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]",
     ) !== null
   );
 }

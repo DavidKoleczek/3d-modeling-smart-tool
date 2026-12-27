@@ -1,31 +1,47 @@
 import { useEffect, useState } from "react";
 
-import { readModelFile } from "@/lib/api";
+import { readModelFile, readReferenceFile } from "@/lib/api";
+import { BoundedCache } from "@/lib/cache";
 import { describe } from "@/lib/errors";
+import { onWorkspaceReset } from "@/lib/stores/store";
+
+const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;
+const IMAGE_MIME = /^image\/(png|jpeg|gif|webp)$/;
 
 // Enough for every render of a few models, so going back and forth between them reads each once.
 const CACHED = 48;
-
 // Twice the largest a thumbnail shows, for screens of twice the pixel density.
 const THUMBNAIL = 256;
-
-// Of the workspace shown, by model name, which another's model by the same name shares.
-const cache = new Map<string, Promise<string>>();
-
 // More than a list shows at once. Each is a few kilobytes.
 const THUMBNAILS_CACHED = 500;
 
+const cache = new BoundedCache<string, string>(CACHED);
 // By the model's id, which it keeps when it moves, so nothing is read again as models are organized.
 const thumbnails = new Map<
   string,
   { url: string | null; reading: Promise<string> }
 >();
+// Of what the library of the workspace shown offers, which another's may not.
+const referenceThumbnails = new Map<string, Promise<string | null>>();
+
+/** Whether the file at `path` is an image the app shows. */
+export function isImagePath(path: string): boolean {
+  return IMAGE_PATH.test(path);
+}
+
+/** Whether the MIME type is an image the app previews inline. */
+export function isImageMime(mime: string): boolean {
+  return IMAGE_MIME.test(mime);
+}
 
 /** Forget the images read, for a workspace shown next. */
 export function forgetImages() {
   cache.clear();
   thumbnails.clear();
+  referenceThumbnails.clear();
 }
+
+onWorkspaceReset(forgetImages);
 
 /**
  * The image at the data URL `url` at most `THUMBNAIL` pixels on its shorter side, for a thumbnail: a grid of full size
@@ -104,23 +120,11 @@ function readImage(
   version: string,
 ): Promise<string> {
   const key = JSON.stringify([model, path, version]);
-  let image = cache.get(key);
-  if (!image) {
-    const read = readModelFile(model, path).then(
+  return cache.get(key, () =>
+    readModelFile(model, path).then(
       (file) => `data:${file.mimeType};base64,${file.base64}`,
-    );
-    image = read;
-    // A failed read is tried again next time.
-    read.catch(() => cache.get(key) === read && cache.delete(key));
-    cache.set(key, image);
-    for (const old of cache.keys()) {
-      if (cache.size <= CACHED) {
-        break;
-      }
-      cache.delete(old);
-    }
-  }
-  return image;
+    ),
+  );
 }
 
 /** The image at `path` in model `model`, read through the host: its data URL once read, or why it could not be. */
@@ -154,4 +158,36 @@ export function useModelImage(
   return loaded?.key === key
     ? { url: loaded.url, error: loaded.error }
     : { url: null, error: null };
+}
+
+/**
+ * A small picture of an image in the library by its path, once read; null for anything else, or one too large to show.
+ */
+export function useThumbnail(path: string | null): string | null {
+  const [loaded, setLoaded] = useState<{
+    path: string;
+    url: string | null;
+  } | null>(null);
+  useEffect(() => {
+    if (path === null || !isImagePath(path)) {
+      return;
+    }
+    let thumbnail = referenceThumbnails.get(path);
+    if (!thumbnail) {
+      thumbnail = readReferenceFile(path)
+        .then(shrinkImage)
+        .catch(() => null);
+      referenceThumbnails.set(path, thumbnail);
+    }
+    let showing = true;
+    void thumbnail.then((url) => {
+      if (showing) {
+        setLoaded({ path, url });
+      }
+    });
+    return () => {
+      showing = false;
+    };
+  }, [path]);
+  return loaded?.path === path ? loaded.url : null;
 }

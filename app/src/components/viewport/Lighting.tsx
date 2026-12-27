@@ -2,7 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { MathUtils, Vector3, type Group } from "three";
 
-import type { Appearance } from "@/lib/appearance";
+import type { Appearance } from "@/lib/scene/appearance";
 
 function direction(rotation: number, elevation: number) {
   return new Vector3().setFromSphericalCoords(

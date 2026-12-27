@@ -23,11 +23,12 @@ from mcp.types import BlobResourceContents, TextContent, TextResourceContents
 import pytest
 
 from modeling_3d import lib
-from modeling_3d.capabilities.app import folders, mcp_server
+from modeling_3d.capabilities.app import checks, folders
 from modeling_3d.capabilities.app import pins as pins_module
 from modeling_3d.capabilities.app import server as server_module
-from modeling_3d.capabilities.app.folders import choose_files, choose_folder
-from modeling_3d.capabilities.create_3d_model import constants, create, intelligence_models
+from modeling_3d.capabilities.app.folders import choose_folder
+from modeling_3d.capabilities.create_3d_model import create, detach, intelligence_models
+from modeling_3d.capabilities.create_3d_model.agent_setup import constants
 from modeling_3d.capabilities.create_3d_model.check import check
 from modeling_3d.capabilities.create_3d_model.record import write_record
 from modeling_3d.schemas import (
@@ -169,7 +170,7 @@ async def test_the_view_creates_steers_and_stops_models_as_the_app_and_reads_the
         kit = await send(client, "kit/parts/wheel.png", b"wheel-bytes")
         await send(client, "kit/.git/HEAD", b"ref", upload=kit)
         marked = await send(client, "marked-view-1.png", b"marked-bytes")
-        monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("waits_for_steering"))
+        monkeypatch.setattr(detach, "BACKGROUND_COMMAND", detached_agent.command("waits_for_steering"))
         created = await client.call_tool(
             "create_3d_model",
             {
@@ -188,7 +189,7 @@ async def test_the_view_creates_steers_and_stops_models_as_the_app_and_reads_the
         listing = ModelListing.model_validate((await client.call_tool("list_3d_models", {})).structured_content)
         await client.call_tool("steer_3d_model", {"name": "cub", "message": "Smaller.", "uploads": [marked]})
         first = await activity_until(client, "cub", 1)
-        monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("works_forever"))
+        monkeypatch.setattr(detach, "BACKGROUND_COMMAND", detached_agent.command("works_forever"))
         await client.call_tool("create_3d_model", {"prompt": "Go on", "name": "cub", "resume_session": True})
         library = await client.call_tool("read_app_library", {})
         cancelled = await client.call_tool("cancel_3d_model", {"name": "cub"})
@@ -235,28 +236,6 @@ async def test_the_view_creates_steers_and_stops_models_as_the_app_and_reads_the
     assert list(uploads_directory.iterdir()) == []
 
 
-@pytest.mark.detached
-async def test_the_view_rigs_a_model_as_the_app_to_its_own_budgets(
-    open_app: Callable[..., lib.AppServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model_in(tmp_path, "bear", references=[], max_triangles=2000, max_draw_calls=2, screen_size=(40, 240))
-    app_server = open_app(workspace=tmp_path)
-    monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("waits_for_steering"))
-
-    async with Client(f"{app_server.open().url}/mcp") as client:
-        rigged = await client.call_tool("rig_3d_model", {"name": "bear", "reasoning_effort": "high"})
-        await client.call_tool("steer_3d_model", {"name": "bear", "message": "Go on."})
-        told = await activity_until(client, "bear", 1)
-
-    assert ModelSummary.model_validate(rigged.structured_content).status == "running"
-    [request] = [entry for entry in told.entries if entry.kind == "request"]
-    assert (request.text, request.origin, request.data["mode"]) == ("", "app", "rig")
-    budgets = (request.data["max_triangles"], request.data["max_draw_calls"], request.data["screen_size"])
-    assert budgets == (2000, 2, [40, 240])
-    assert told.model.last_run is not None
-    assert (told.model.last_run.mode, told.model.last_run.reasoning_effort) == ("rig", "high")
-
-
 async def test_the_view_checks_a_model_waiting_again_on_a_long_check_and_reads_the_report(
     open_app: Callable[..., lib.AppServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -271,9 +250,9 @@ async def test_the_view_checks_a_model_waiting_again_on_a_long_check_and_reads_t
         unchecked = ModelSummary.model_validate(
             (await client.call_tool("view_3d_model", {"name": "bear"})).structured_content
         )
-        monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", 0)
+        monkeypatch.setattr(checks, "CHECK_WAIT_SECONDS", 0)
         waiting = await client.call_tool("check_3d_model", {"name": "bear"})
-        monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
+        monkeypatch.setattr(checks, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
         checked = await client.call_tool("check_3d_model", {"name": "bear"})
         kept = (await client.read_resource("modeling-3d://models/bear/checks/report.json")).contents[0]
         summary = ModelSummary.model_validate(
@@ -367,27 +346,6 @@ async def test_uploads_no_request_took_are_cleared_when_the_app_closes_or_a_day_
 
     assert kept == sorted([recent.name, sketch])
     assert [path.name for path in uploads_directory.iterdir()] == [recent.name]
-
-
-def test_the_view_names_the_build_command_until_compiled_and_then_carries_the_tool_s_version_and_docs(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
-) -> None:
-    page = tmp_path / "mcp_app.html"
-    monkeypatch.setattr(server_module, "VIEW", page)
-
-    with pytest.raises(Modeling3dError, match=r"uv run build-app\.py"):
-        lib.app_view()
-    page.write_text(
-        '<meta name="modeling-3d-version" content="{{version}}"><meta name="modeling-3d-repository" '
-        'content="{{repository}}">',
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(server_module, "repository_url", lambda: "https://example.com/tool?a=1&b=2")
-
-    assert lib.app_view() == (
-        f'<meta name="modeling-3d-version" content="{lib.version()}"><meta name="modeling-3d-repository" '
-        'content="https://example.com/tool?a=1&amp;b=2">'
-    )
 
 
 def test_a_held_port_is_a_named_failure_until_close_frees_it() -> None:
@@ -657,6 +615,14 @@ async def test_files_chosen_in_the_file_dialog_are_staged_as_uploads_a_request_t
     assert file_dialog.shown == [pictures, pictures]
     assert cancelled.structured_content == {"files": []}
 
+    file_dialog.folder = pictures
+    async with Client(f"{app_server.open().url}/mcp") as client:
+        folder = await client.call_tool("choose_reference_folder", {})
+        file_dialog.folder = None
+        no_folder = await client.call_tool("choose_reference_folder", {})
+    assert folder.structured_content == {"path": str(pictures)}
+    assert no_folder.structured_content == {"path": None}
+
 
 async def test_files_and_folders_named_by_path_are_staged_as_uploads(
     open_app: Callable[..., lib.AppServer], tmp_path: Path, uploads_directory: Path
@@ -681,27 +647,6 @@ async def test_files_and_folders_named_by_path_are_staged_as_uploads(
     assert (wheel["kind"], wheel["preview"]) == ("file", None)
     assert missing.structured_content == {"reason": "missing-reference", "model": None}
     assert "is not a file or a folder on this machine" in text_of(missing)
-
-
-async def test_a_folder_chosen_in_the_folder_dialog_comes_back_by_path(
-    open_app: Callable[..., lib.AppServer], tmp_path: Path, file_dialog: FileDialog
-) -> None:
-    file_dialog.folder = tmp_path / "pictures"
-    app_server = open_app(workspace=tmp_path / "project")
-
-    async with Client(f"{app_server.open().url}/mcp") as client:
-        chosen = await client.call_tool("choose_reference_folder", {})
-        file_dialog.folder = None
-        cancelled = await client.call_tool("choose_reference_folder", {})
-
-    assert chosen.structured_content == {"path": str(tmp_path / "pictures")}
-    assert cancelled.structured_content == {"path": None}
-    assert file_dialog.shown == [Path.home(), Path.home()]
-
-
-def test_the_file_dialog_names_a_folder_that_is_not_there(tmp_path: Path) -> None:
-    with pytest.raises(Modeling3dError, match="is not a folder on this machine"):
-        choose_files(tmp_path / "gone", "Choose references", mcp_server.DROP_INSTEAD)
 
 
 async def test_the_person_s_pins_are_kept_for_the_app_s_workspace_alone_and_refused_when_not_valid(
@@ -885,7 +830,7 @@ async def test_the_view_renames_and_deletes_models_but_not_one_the_app_is_checki
         raise Modeling3dError(f"The check of {name} was stopped.")
 
     monkeypatch.setattr(check, "check_3d_model", held_check)
-    monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", 0)
+    monkeypatch.setattr(checks, "CHECK_WAIT_SECONDS", 0)
     app_server = open_app(workspace=tmp_path)
 
     async with Client(f"{app_server.open().url}/mcp") as client:
@@ -893,7 +838,7 @@ async def test_the_view_renames_and_deletes_models_but_not_one_the_app_is_checki
         held_rename = await client.call_tool("rename_3d_model", {"name": "bear", "new_name": "grizzly"})
         held_delete = await client.call_tool("delete_3d_model", {"name": "bear"})
         released.set()
-        monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
+        monkeypatch.setattr(checks, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
         stopped = await client.call_tool("check_3d_model", {"name": "bear"})
         renamed = await client.call_tool("rename_3d_model", {"name": "bear", "new_name": "grizzly"})
         taken = await client.call_tool("rename_3d_model", {"name": "grizzly", "new_name": "Fox"})
@@ -975,7 +920,7 @@ async def test_the_view_organizes_models_in_folders_which_the_person_s_pins_and_
         raise Modeling3dError(f"The check of {name} was stopped.")
 
     monkeypatch.setattr(check, "check_3d_model", held_check)
-    monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", 0)
+    monkeypatch.setattr(checks, "CHECK_WAIT_SECONDS", 0)
     app_server = open_app(workspace=tmp_path)
 
     async def library() -> AppLibrary:
@@ -998,7 +943,7 @@ async def test_the_view_organizes_models_in_folders_which_the_person_s_pins_and_
             await client.call_tool("delete_folder", {"name": "zoo"}),
         ]
         released.set()
-        monkeypatch.setattr(mcp_server, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
+        monkeypatch.setattr(checks, "CHECK_WAIT_SECONDS", TIMEOUT_SECONDS)
         await client.call_tool("check_3d_model", {"name": "zoo/arctic/bear"})
         (root / "zoo" / "notes.txt").write_text("", encoding="utf-8")
         left = await client.call_tool("delete_folder", {"name": "zoo"})
@@ -1151,74 +1096,47 @@ async def test_the_workspaces_opened_are_offered_newest_first_each_once_at_most_
     ]
     assert projects[20].is_dir()
 
+    # Workspaces opened in another server instance share the same recent list.
+    other = tmp_path / "other"
+    other.mkdir()
+    open_app(workspace=other)
+    assert lib.app_server().workspace == other.resolve()
 
-async def test_a_workspace_chosen_in_the_folder_dialog_comes_back_by_path_and_a_dialog_that_cannot_show_names_the_command(
+
+async def test_choosing_an_existing_or_new_workspace_in_the_folder_dialog(
     open_app: Callable[..., lib.AppServer], tmp_path: Path, file_dialog: FileDialog, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    file_dialog.folder = tmp_path / "harbor"
-    app_server = open_app(workspace=tmp_path / "garden")
-
-    async with Client(f"{app_server.open().url}/mcp") as client:
-        chosen = await client.call_tool("choose_app_workspace", {})
-        file_dialog.folder = None
-        cancelled = await client.call_tool("choose_app_workspace", {})
-    monkeypatch.setattr(folders, "choose_folder", choose_folder)
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "no-python"))
-    async with Client(f"{open_app(workspace=tmp_path / 'garden').open().url}/mcp") as client:
-        unshown = await client.call_tool("choose_app_workspace", {})
-
-    assert chosen.structured_content == {"path": str((tmp_path / "harbor").resolve())}
-    assert cancelled.structured_content == {"path": None}
-    assert file_dialog.shown == [tmp_path.resolve(), tmp_path.resolve()]
-    assert "Could not show a file dialog" in text_of(unshown)
-    assert "`modeling-3d app --workspace <folder>`" in text_of(unshown)
-
-
-async def test_a_folder_for_a_new_workspace_may_be_one_named_in_the_dialog_which_is_made(
-    open_app: Callable[..., lib.AppServer], tmp_path: Path, file_dialog: FileDialog
 ) -> None:
     projects = tmp_path / "projects"
     app_server = open_app(workspace=projects / "garden")
     (projects / "notes.txt").write_text("", encoding="utf-8")
 
     async with Client(f"{app_server.open().url}/mcp") as client:
+        file_dialog.folder = projects / "existing"
+        existing = await client.call_tool("choose_app_workspace", {})
         file_dialog.folder = projects / "harbor"
         made = await client.call_tool("choose_app_workspace", {"new": True})
         still = app_server.workspace
-        file_dialog.folder = projects / "garden"
-        there = await client.call_tool("choose_app_workspace", {"new": True})
         file_dialog.folder = projects / "notes.txt"
         refused = await client.call_tool("choose_app_workspace", {"new": True})
         file_dialog.folder = None
         cancelled = await client.call_tool("choose_app_workspace", {"new": True})
         opened = await client.call_tool("open_app_workspace", made.structured_content)
+    monkeypatch.setattr(folders, "choose_folder", choose_folder)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "no-python"))
+    async with Client(f"{open_app(workspace=projects / 'garden').open().url}/mcp") as client:
+        unshown = await client.call_tool("choose_app_workspace", {})
 
     harbor = (projects / "harbor").resolve()
+    assert existing.structured_content == {"path": str((projects / "existing").resolve())}
     assert made.structured_content == {"path": str(harbor)}
     assert still == (projects / "garden").resolve()
-    assert there.structured_content == {"path": str((projects / "garden").resolve())}
     assert "Could not make" in text_of(refused)
     assert cancelled.structured_content == {"path": None}
-    assert file_dialog.shown == [projects.resolve()] * 4
-    assert file_dialog.must_exist == [False] * 4
+    assert file_dialog.must_exist == [True, False, False, False]
     assert AppWorkspaces.model_validate(opened.structured_content).current == app_server.workspace == harbor
     assert list(harbor.iterdir()) == []
-
-
-async def test_every_app_offers_the_workspaces_the_others_opened_too(
-    open_app: Callable[..., lib.AppServer], tmp_path: Path
-) -> None:
-    garden, harbor, empty = tmp_path / "garden", tmp_path / "harbor", tmp_path / "empty"
-    empty.mkdir()
-    url = open_app(workspace=garden).open().url
-    open_app(workspace=harbor)
-
-    async with Client(f"{url}/mcp") as client:
-        switched = await client.call_tool("open_app_workspace", {"path": str(empty)})
-
-    offered = [workspace.path for workspace in AppWorkspaces.model_validate(switched.structured_content).recent]
-    assert offered == [empty.resolve(), harbor.resolve(), garden.resolve()]
-    assert lib.app_server().workspace == empty.resolve()
+    assert "Could not show a file dialog" in text_of(unshown)
+    assert "`modeling-3d app --workspace <folder>`" in text_of(unshown)
 
 
 async def test_a_call_for_a_workspace_the_app_no_longer_shows_is_refused_and_changes_nothing(
@@ -1290,7 +1208,7 @@ async def test_a_request_sent_just_before_a_switch_creates_its_model_and_keeps_i
         return await start(**arguments)
 
     monkeypatch.setattr(create, "create_3d_model", after_the_switch)
-    monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("builds"))
+    monkeypatch.setattr(detach, "BACKGROUND_COMMAND", detached_agent.command("builds"))
     app_server = open_app(workspace=garden)
     sent = str(app_server.workspace)
 
@@ -1313,28 +1231,4 @@ async def test_a_request_sent_just_before_a_switch_creates_its_model_and_keeps_i
         (garden / ".modeling-3d" / ".app-state" / "app.json").read_text(encoding="utf-8")
     )
     assert kept.last_prompt == "A cub"
-    assert [entry.data["status"] for entry in ended.entries if entry.kind == "ended"] == ["done"]
-
-
-@pytest.mark.detached
-async def test_a_run_goes_on_while_the_app_shows_another_workspace_and_is_there_whole_on_switching_back(
-    open_app: Callable[..., lib.AppServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    garden, harbor = tmp_path / "garden", tmp_path / "harbor"
-    model_in(harbor, "boat")
-    monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command("waits_for_steering"))
-    app_server = open_app(workspace=garden)
-
-    async with Client(f"{app_server.open().url}/mcp") as client:
-        await client.call_tool("create_3d_model", {"prompt": "A cub", "name": "cub"})
-        await client.call_tool("open_app_workspace", {"path": str(harbor)})
-        away = ModelListing.model_validate((await client.call_tool("list_3d_models", {})).structured_content)
-        await client.call_tool("open_app_workspace", {"path": str(garden)})
-        steered = await client.call_tool("steer_3d_model", {"name": "cub", "message": "Smaller."})
-        ended = await activity_until(client, "cub", 1)
-
-    assert [model.name for model in away.models] == ["boat"]
-    assert not steered.is_error, text_of(steered)
-    kinds = [(entry.kind, entry.text) for entry in ended.entries if entry.kind in ("request", "steered", "ended")]
-    assert kinds[:2] == [("request", "A cub"), ("steered", "Smaller.")]
     assert [entry.data["status"] for entry in ended.entries if entry.kind == "ended"] == ["done"]

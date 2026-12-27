@@ -3,7 +3,7 @@ import { Icon } from "@/components/ui/icon";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { Detail, Layers } from "@/lib/detail";
+import type { Detail, Layers } from "@/lib/scene/detail";
 import {
   changedColors,
   swatchColor,
@@ -12,8 +12,8 @@ import {
   triedRequest,
   type Look,
   type Palette,
-} from "@/lib/palette";
-import { counted } from "@/lib/stats";
+} from "@/lib/scene/palette";
+import { counted } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**

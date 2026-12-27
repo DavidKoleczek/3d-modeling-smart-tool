@@ -4,7 +4,7 @@ This is a Smart Tool that must conform to Microsoft's [Amplifier Smart Tool Spec
 
 - If not already, set up the environment by following CONTRIBUTING.md. It also has every command for linting, formatting, type checking, testing, and running the conformance kit.
 - After making changes, `prek run --all-files` and `uv run pytest` must pass before the work is done. The slow tests should only be run when the changes touch that code.
-- `docs/00-vision.md` is the source of truth for what this tool is and is not, and `docs/01-library.md` for what it exposes. Then `README.md` and `CONTRIBUTING.md`, then the rest of `docs/`. Both are written for people and stay concise. When work changes any of them, propose the doc updates at the end and call out contradictions.
+- `docs/00-vision.md` is the source of truth for what this tool is and is not, and `docs/01-library.md` for what it exposes. Then `README.md` and `CONTRIBUTING.md`, then the rest of `docs/`. Both are written for people and stay concise. Do not change the vision without the user's consent.
 - The library is the tool. Every capability lives in the library and is reachable from `lib.py`. The CLI and any other surface are thin wrappers: argument parsing and I/O conventions, then a call into the library. Capability that exists only in a wrapper is a defect.
 - Each domain capability lives in `capabilities/<name>/`, with its prompts and templates anywhere under that folder. `lib.py` imports it and is the only place that does. `core/` holds only what every smart tool has: the manifest and the skill.
 - Deterministic capabilities run with no model provider configured. Model-backed capabilities go through the `Intelligence` interface, never an SDK directly, and their help text says they are model-backed. They take `agent_provider`, `model`, and `reasoning_effort` as parameters and resolve the implementation and model with `select_intelligence`, so the model defaults to the agent provider's entry in `DEFAULT_INTELLIGENCE_MODELS` from `schemas.py`; never hardcode a model name.
@@ -27,6 +27,7 @@ This is a Smart Tool that must conform to Microsoft's [Amplifier Smart Tool Spec
 - Never do any git operations (staging, committing, pushing, branches, etc.) without the user explicitly asking.
 - Commit messages are short, like the existing history. Never credit yourself in a commit, as a co-author or in the message.
 - Do not read into too much what files I have open or what lines I am highlighting.
+- When developing UX, never include text the user can act without. Don't over-explain, especially with sublabels
 - Comments, docs, and anything committed should state rationale and facts only. No internal details, plans, chat messages, and so forth.
 
 ## Python Development Instructions

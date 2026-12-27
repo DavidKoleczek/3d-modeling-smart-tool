@@ -30,14 +30,19 @@ export type FailureReason =
   | "bad-glb"
   | "no-windows-app";
 
+/** What a call fails with when the server does not answer. */
+export const UNREACHABLE = "unreachable";
+
+type Reason = FailureReason | typeof UNREACHABLE;
+
 /** A failure from the server, with which one it was when the library named it. */
 export class AppError extends Error {
-  readonly reason: FailureReason | null;
+  readonly reason: Reason | null;
   readonly model: string | null;
 
   constructor(
     message: string,
-    reason: FailureReason | null = null,
+    reason: Reason | null = null,
     model: string | null = null,
   ) {
     super(message);
@@ -105,6 +110,8 @@ function worded(error: AppError): string | null {
       return `${model} isn't built yet, so there's nothing to rig or check. Describe it in Shape first.`;
     case "bad-glb":
       return `${model}'s model.glb couldn't be read. Ask the agent to rebuild it.`;
+    case UNREACHABLE:
+      return "3D Modeling is not running. Start it again, then try again.";
     default:
       return null;
   }

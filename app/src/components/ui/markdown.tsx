@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { app } from "@/lib/host";
+import { app } from "@/lib/host/host";
 import { cn, copyText } from "@/lib/utils";
 
 function CodeBlock({ children }: ComponentProps<"pre">) {

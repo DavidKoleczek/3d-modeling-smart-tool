@@ -18,7 +18,8 @@ import pytest
 
 from modeling_3d import lib
 from modeling_3d.capabilities.app.mcp_server import SEES_THE_APP
-from modeling_3d.capabilities.app.tools import VIEW_URI
+from modeling_3d.capabilities.app.tools.common import VIEW_URI
+from modeling_3d.capabilities.app.tools.registry import VIEW_TOOLS as REGISTERED_VIEW_TOOLS
 
 pytestmark = pytest.mark.mcp_process
 
@@ -26,54 +27,7 @@ TIMEOUT_SECONDS = 10
 # What Claude Code 2.1 asks for in `initialize`.
 PROTOCOL_VERSION = "2025-11-25"
 MCP_APPS_HOST = {"extensions": {EXTENSION_ID: {"mimeTypes": [APP_MIME_TYPE]}}}
-VIEW_TOOLS = (
-    "list_3d_models",
-    "view_3d_model",
-    "rename_3d_model",
-    "delete_3d_model",
-    "create_folder",
-    "move_folder",
-    "delete_folder",
-    "save_closed_folders",
-    "create_3d_model",
-    "rig_3d_model",
-    "color_3d_model",
-    "detail_3d_model",
-    "check_3d_model",
-    "upload_reference",
-    "steer_3d_model",
-    "cancel_3d_model",
-    "read_3d_model_activity",
-    "read_3d_model_tool_call",
-    "list_intelligence_models",
-    "choose_intelligence_model",
-    "list_agent_providers",
-    "read_app_settings",
-    "save_app_settings",
-    "read_activity_steps",
-    "save_activity_step",
-    "read_app_folders",
-    "open_app_folder",
-    "read_app_workspaces",
-    "open_app_workspace",
-    "choose_app_workspace",
-    "forget_app_workspace",
-    "choose_reference_files",
-    "stage_reference_files",
-    "choose_reference_folder",
-    "read_app_library",
-    "save_app_pins",
-    "list_reference_folder",
-    "keep_upload",
-    "read_windows_app",
-    "change_windows_app",
-    "check_for_update",
-    "install_update",
-    "install_agent_provider",
-    "list_skill_agents",
-    "install_skill",
-    "remove_skill",
-)
+VIEW_TOOLS = tuple(tool.name for tool in REGISTERED_VIEW_TOOLS)
 
 
 class Wire:

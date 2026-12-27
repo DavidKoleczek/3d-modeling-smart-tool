@@ -3,24 +3,18 @@ checks it. Shaping creates or changes the model, rigging readies it to move, and
 
 import asyncio
 from datetime import UTC, datetime
-import json
 import os
 from pathlib import Path
 import re
 import secrets
 import shutil
-import subprocess
-import sys
-import threading
-from typing import IO, Any
 import uuid
 
-from pydantic import BaseModel
-
-from modeling_3d.capabilities.create_3d_model import prompting
+from modeling_3d.capabilities.create_3d_model.agent_setup.agent_request import agent_request
+from modeling_3d.capabilities.create_3d_model.agent_setup.constants import KEPT, MODE_CAPABILITIES
+from modeling_3d.capabilities.create_3d_model.agent_setup.skills import agent_skills
 from modeling_3d.capabilities.create_3d_model.budgets import require_budgets, resolved
-from modeling_3d.capabilities.create_3d_model.check import check
-from modeling_3d.capabilities.create_3d_model.constants import KEPT, MODE_CAPABILITIES
+from modeling_3d.capabilities.create_3d_model.detach import DetachedRequest, start_detached
 from modeling_3d.capabilities.create_3d_model.intelligence_models import mode_agent_provider, require_reasoning_effort
 from modeling_3d.capabilities.create_3d_model.record import (
     GLB,
@@ -39,17 +33,9 @@ from modeling_3d.capabilities.create_3d_model.record import (
     write_record,
     write_runs,
 )
-from modeling_3d.capabilities.create_3d_model.references import attached, copy_references, resolve_references
-from modeling_3d.capabilities.create_3d_model.runs import (
-    Checking,
-    DetachedRun,
-    InProcessRun,
-    ModelRun,
-    not_running,
-    write_steering,
-)
+from modeling_3d.capabilities.create_3d_model.references import copy_references, resolve_references
+from modeling_3d.capabilities.create_3d_model.runs import Checking, InProcessRun, ModelRun, not_running, write_steering
 from modeling_3d.intelligence.interface import Intelligence, can_resume, resolve_agent_provider, select_intelligence
-from modeling_3d.intelligence.schemas import AgentRequest, HostWorkspace
 from modeling_3d.schemas import (
     AGENT_PROVIDERS,
     DEFAULT_INTELLIGENCE_MODELS,
@@ -67,30 +53,6 @@ from modeling_3d.schemas import (
     NotGiven,
     ReasoningEffort,
 )
-
-# The agent's own timeout outlasts the run's, so the run is what stops it and can say it timed out.
-AGENT_TIMEOUT_GRACE_SECONDS = 60
-# What starts a detached run, given its request on stdin. Tests swap it for a command that fakes the agent.
-BACKGROUND_COMMAND = [sys.executable, "-m", "modeling_3d.capabilities.create_3d_model.background"]
-
-
-class DetachedRequest(BaseModel):
-    """What `start_run` hands the process a detached run runs in."""
-
-    mode: ModelMode
-    prompt: str
-    name: str
-    workspace: Path
-    references: list[Path]
-    max_triangles: int | NotGiven | None
-    max_draw_calls: int | NotGiven | None
-    screen_size: tuple[int, int] | NotGiven | None
-    resume_session: bool | str
-    agent_provider: AgentProvider | None
-    model: str | None
-    reasoning_effort: ReasoningEffort
-    timeout_seconds: int | None
-    origin: str | None
 
 
 async def create_3d_model(
@@ -269,7 +231,7 @@ async def start_run(
                 "A detached run's agent runs in a process of its own, which the intelligence passed cannot reach. "
                 "Leave out detach to run the agent with it here, or leave out the intelligence."
             )
-        request = DetachedRequest(
+        detached = DetachedRequest(
             mode=mode,
             prompt=prompt,
             name=name,
@@ -285,7 +247,7 @@ async def start_run(
             timeout_seconds=timeout_seconds,
             origin=origin,
         )
-        return await _detach(request)
+        return await start_detached(detached, _next_command)
     root = workspace / MODELS_FOLDER
     target, existing = _model_directory(root, name)
     name = name_of(target)
@@ -334,7 +296,7 @@ async def start_run(
     intelligence, model = select_intelligence(intelligence, provider, model, DEFAULT_INTELLIGENCE_MODELS)
     require_reasoning_effort(reasoning_effort, provider, model)
     await asyncio.to_thread(intelligence.preflight)
-    skills = await asyncio.to_thread(check.agent_skills)
+    skills = await asyncio.to_thread(agent_skills)
 
     created = existing is None
     # A run keeps working what runs in the other modes after shaping added, such as a rig while the model is colored.
@@ -386,35 +348,22 @@ async def start_run(
     )
     write_record(target, record)
     next_command = _next_command(mode, name, workspace)
-    if resumed is not None and resumed.mode == mode:
-        # The session has the model's budgets already, so it hears only those this request sets.
-        budgets = prompting.changed_budgets_block(mode, max_triangles, max_draw_calls, screen_size)
-    else:
-        # A session going on in another mode has the budgets, but not how this mode keeps to them.
-        budgets = prompting.budgets_block(mode, triangles, draw_calls, on_screen)
     checking = Checking(target, record.runs[-1])
-    request = AgentRequest(
-        prompt=prompting.prompt(
-            record.runs[-1],
-            target,
-            workspace,
-            budgets,
-            resumed,
-            created,
-            kept,
-            any(run.references for run in record.runs),
-        ),
+    request = agent_request(
+        run=record.runs[-1],
+        target=target,
+        workspace=workspace,
+        resumed=resumed,
+        created=created,
+        kept=kept,
+        referenced=any(run.references for run in record.runs),
+        requested_triangles=max_triangles,
+        requested_draw_calls=max_draw_calls,
+        requested_screen_size=screen_size,
         model=model,
-        images=[target / path for path in copied if attached(path)],
-        # The project's top-level directory, so the agent finds its context and instructions there; the prompt
-        # keeps what it writes in the model's directory.
-        workspace=HostWorkspace(path=workspace),
-        writable=True,
         reasoning_effort=reasoning_effort,
-        timeout_seconds=None if timeout_seconds is None else timeout_seconds + AGENT_TIMEOUT_GRACE_SECONDS,
-        resume=resumed.session_id if resumed is not None else None,
-        session_directory=target / "sessions",
-        skill_directories=[skills],
+        timeout_seconds=timeout_seconds,
+        skills=skills,
         follow_up=checking,
     )
     try:
@@ -444,71 +393,6 @@ def steer_3d_model(
 def cancel_3d_model(name: str, workspace: Path | None = None) -> None:
     """Write the cancel the process running the model's run acts on."""
     (_running_run(name, workspace) / "cancel").touch()
-
-
-async def _detach(request: DetachedRequest) -> DetachedRun:
-    report = await asyncio.to_thread(_start_process, request)
-    if report.get("error"):
-        raise Modeling3dError(report["error"], report.get("reason"), report.get("model"))
-    target = request.workspace / MODELS_FOLDER / report["name"]
-    next_command = _next_command(request.mode, report["name"], request.workspace)
-    return DetachedRun(target, report["run_id"], request.origin, next_command)
-
-
-def _start_process(request: DetachedRequest) -> dict[str, Any]:
-    """Start the process a detached run runs in, and return what it reports once its agent runs or cannot."""
-    process = detached_process(BACKGROUND_COMMAND, subprocess.PIPE, subprocess.PIPE)
-    # It only starts the run's own process and exits; waited on here so it leaves no zombie.
-    threading.Thread(target=process.wait, daemon=True).start()
-    assert process.stdin is not None
-    assert process.stdout is not None
-    with process.stdin:
-        process.stdin.write(request.model_dump_json().encode("utf-8"))
-    with process.stdout:
-        line = process.stdout.readline()
-    if not line:
-        return {
-            "error": "The process that runs the model ended before its agent ran, without saying why. Run the request "
-            "without detach to see why.",
-            "reason": "start-failed",
-            "model": request.name,
-        }
-    return json.loads(line)
-
-
-def detached_process(
-    command: list[str], stdin: int | IO[Any], stdout: int | IO[Any], environment: dict[str, str] | None = None
-) -> subprocess.Popen[bytes]:
-    """Start `command` apart from this process's console, session, and job, so ending them leaves it running."""
-    if sys.platform != "win32":
-        return _popen(command, stdin, stdout, environment, start_new_session=True)
-    # A console of its own without a window, which the agent's processes share, so none of them opens one.
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:
-        # Out of the caller's job as well, since a host may end everything in its job when it exits.
-        return _popen(command, stdin, stdout, environment, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB)
-    except PermissionError:
-        # The job allows no breaking away. Hosts built on Node let the children of their children leave it anyway.
-        return _popen(command, stdin, stdout, environment, creationflags=flags)
-
-
-def _popen(
-    command: list[str],
-    stdin: int | IO[Any],
-    stdout: int | IO[Any],
-    environment: dict[str, str] | None,
-    start_new_session: bool = False,
-    creationflags: int = 0,
-) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(
-        command,
-        stdin=stdin,
-        stdout=stdout,
-        stderr=subprocess.DEVNULL,
-        env=environment,
-        start_new_session=start_new_session,
-        creationflags=creationflags,
-    )
 
 
 def _running_run(name: str, workspace: Path | None) -> Path:

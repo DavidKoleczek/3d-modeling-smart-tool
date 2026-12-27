@@ -11,8 +11,8 @@ import {
   type Vector3,
 } from "three";
 
-import type { Pose } from "@/lib/rig";
-import { MODEL_LAYER } from "@/lib/scene";
+import type { Pose } from "@/lib/scene/rig";
+import { MODEL_LAYER } from "@/lib/scene/scene";
 
 // The nearest surface as seen from below is brightest. Mip levels blur its footprint as softness increases.
 const FRAGMENT = `

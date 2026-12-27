@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 from typing import TextIO
 
-from modeling_3d.capabilities.create_3d_model import create
+from modeling_3d.capabilities.create_3d_model import create, detach
 from modeling_3d.capabilities.create_3d_model.record import PROCESS_LOG
 from modeling_3d.capabilities.create_3d_model.runs import stopped_by_signals
 from modeling_3d.intelligence.interface import Intelligence
@@ -26,7 +26,7 @@ def main(intelligence: Intelligence | None = None) -> int:
     if RUNNING not in os.environ:
         try:
             command = [sys.executable, *sys.orig_argv[1:]]
-            create.detached_process(command, sys.stdin, sys.stdout, {**os.environ, RUNNING: "1"})
+            detach.detached_process(command, sys.stdin, sys.stdout, {**os.environ, RUNNING: "1"})
         except OSError as error:
             failure = {"error": f"The process that runs the model did not start: {error}", "reason": "start-failed"}
             print(json.dumps(failure), flush=True)
@@ -37,11 +37,11 @@ def main(intelligence: Intelligence | None = None) -> int:
     report = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8")
     sys.stdout.flush()
     os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-    request = create.DetachedRequest.model_validate_json(sys.stdin.buffer.read())
+    request = detach.DetachedRequest.model_validate_json(sys.stdin.buffer.read())
     return asyncio.run(_run(request, intelligence, report))
 
 
-async def _run(request: create.DetachedRequest, intelligence: Intelligence | None, report: TextIO) -> int:
+async def _run(request: detach.DetachedRequest, intelligence: Intelligence | None, report: TextIO) -> int:
     with report:
         try:
             run = await create.start_run(**request.model_dump(), detach=False, intelligence=intelligence)

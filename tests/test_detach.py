@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from modeling_3d import lib
-from modeling_3d.capabilities.create_3d_model import create, models
+from modeling_3d.capabilities.create_3d_model import detach, models
 from modeling_3d.capabilities.create_3d_model.record import PROCESS_LOG, alive, write_record
 from modeling_3d.cli import app
 from modeling_3d.schemas import ModelEvent, Modeling3dError, ModelRecord, ModelRunRecord
@@ -32,7 +32,7 @@ def detached(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
     """Have detached runs fake their agent with the named script from fakes.py."""
 
     def use(script: str) -> None:
-        monkeypatch.setattr(create, "BACKGROUND_COMMAND", detached_agent.command(script))
+        monkeypatch.setattr(detach, "BACKGROUND_COMMAND", detached_agent.command(script))
 
     return use
 

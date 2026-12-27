@@ -1,35 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePanelRef } from "react-resizable-panels";
 
-import { ActivityPanel } from "@/components/ActivityPanel";
-import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { ModelList, type Picker } from "@/components/ModelList";
+import { ActivityPanel } from "@/components/activity/ActivityPanel";
+import { Disconnected } from "@/components/layout/Disconnected";
+import { FirstStep } from "@/components/layout/FirstStep";
+import { Panes } from "@/components/layout/Panes";
+import { StatusBar } from "@/components/layout/StatusBar";
+import { TopBar, type NarrowPane } from "@/components/layout/TopBar";
+import { useNextRequest } from "@/components/layout/useNextRequest";
+import { usePaneControls } from "@/components/layout/usePaneControls";
+import { ModelList, type Picker } from "@/components/models/ModelList";
 import {
   NewModelDialog,
   type NewModelRequest,
-} from "@/components/NewModelDialog";
-import { Panes } from "@/components/Panes";
-import { SettingsMenu } from "@/components/SettingsMenu";
-import { ShortcutsDialog } from "@/components/ShortcutsDialog";
-import { StatusBar } from "@/components/StatusBar";
-import { TopBar, type NarrowPane, type Pane } from "@/components/TopBar";
+} from "@/components/models/NewModelDialog";
+import { ShortcutsDialog } from "@/components/settings/ShortcutsDialog";
+import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { Segmented } from "@/components/ui/segmented";
-import { Viewport, type ViewMode } from "@/components/Viewport";
+import { Viewport, type ViewMode } from "@/components/viewport/Viewport";
 import type { ViewTool } from "@/components/viewport/ViewportToolbar";
-import { AppMark, Wordmark } from "@/components/Wordmark";
-import { WorkspacePicker } from "@/components/WorkspacePicker";
 import type { ModelMode } from "@/lib/api";
-import { onDisplay, requestDisplayMode } from "@/lib/host";
-import { useIntelligence } from "@/lib/intelligence";
-import { paneLayout, useBreakpoint } from "@/lib/layout";
-import { loadSteps } from "@/lib/steps";
-import { useModels } from "@/lib/models";
-import type { Handoff, NewModelStart, NextRequest } from "@/lib/requests";
+import { counted, dimensions } from "@/lib/format";
+import { onDisplay, requestDisplayMode } from "@/lib/host/host";
+import { useOnline } from "@/lib/host/online";
+import { useBreakpoint } from "@/lib/layout";
+import { useModels } from "@/lib/models/models";
+import type { Handoff, NewModelStart } from "@/lib/models/requests";
+import { type SceneStats } from "@/lib/scene/scene";
 import { useShortcuts } from "@/lib/shortcuts";
-import { updateSettings, useSettings } from "@/lib/settings";
-import { counted, dimensions, type SceneStats } from "@/lib/stats";
+import { updateSettings } from "@/lib/stores/settings";
+import { loadSteps } from "@/lib/stores/steps";
+import { useWorkspaces, useWorkspaceWait } from "@/lib/stores/workspaces";
 import { cn } from "@/lib/utils";
-import { useWorkspaces, useWorkspaceWait } from "@/lib/workspaces";
 
 type Display = { fullscreen: boolean; expandable: boolean };
 
@@ -44,6 +45,12 @@ function App() {
   });
   const { shown } = useWorkspaces();
   useWorkspaceWait(shown === null);
+  const online = useOnline();
+  const [dismissed, setDismissed] = useState(false);
+  // The next time the server stops is shown again.
+  if (online && dismissed) {
+    setDismissed(false);
+  }
 
   useEffect(
     () =>
@@ -56,51 +63,18 @@ function App() {
     [],
   );
 
-  return shown === null ? (
-    <FirstStep fullscreen={display.fullscreen} />
-  ) : (
-    <InWorkspace key={shown} display={display} />
-  );
-}
-
-/** Picking a workspace, in place of everything else, until the app shows one. */
-function FirstStep({ fullscreen }: { fullscreen: boolean }) {
-  const [root, breakpoint] = useBreakpoint();
   return (
-    <div
-      ref={root}
-      className={cn(
-        "flex flex-col overflow-hidden bg-canvas text-ink",
-        fullscreen ? "h-dvh" : "h-[560px]",
+    <>
+      {shown === null ? (
+        <FirstStep fullscreen={display.fullscreen} />
+      ) : (
+        <InWorkspace key={shown} display={display} />
       )}
-    >
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-panel pr-2 pl-3">
-        {breakpoint === "narrow" ? (
-          <AppMark />
-        ) : (
-          <h1 className="flex shrink-0 items-center">
-            <Wordmark />
-          </h1>
-        )}
-        <span className="flex-1" />
-        <SettingsMenu />
-      </header>
-      <main className="flex min-h-0 flex-1 justify-center overflow-y-auto px-4 py-8">
-        <section
-          aria-labelledby="choose-workspace"
-          className="w-full max-w-110"
-        >
-          <h2 id="choose-workspace" className="text-title">
-            Choose a workspace
-          </h2>
-          <p className="mt-1 mb-4 text-ink-muted">
-            Your project's top-level folder. The app keeps its models in the
-            folder's .modeling-3d.
-          </p>
-          <WorkspacePicker />
-        </section>
-      </main>
-    </div>
+      <Disconnected
+        open={!online && !dismissed}
+        onClose={() => setDismissed(true)}
+      />
+    </>
   );
 }
 
@@ -116,60 +90,30 @@ function InWorkspace({ display }: { display: Display }) {
   const [stats, setStats] = useState<SceneStats | null>(null);
   const { listing, model, error, pick, organize } = useModels();
   useEffect(() => void loadSteps(), []);
-  // By model id, which a rename keeps, the mode the person picked, and whether they switched Continue session on or
-  // off since, which the composer's requests follow. A switch holds only until the next run starts, with the id of the
-  // run before it, so a fresh session asked for once is continued by the request after.
-  const [modes, setModes] = useState<Record<string, ModelMode>>({});
-  const [resumes, setResumes] = useState<
-    Record<string, { resume: boolean; after: string | null }>
-  >({});
-  const switched = model && resumes[model.id];
+
+  const next = useNextRequest(model);
+  const {
+    panes,
+    layoutKey,
+    layout,
+    layouts,
+    saveLayout,
+    togglePane,
+    expandActivity,
+  } = usePaneControls(breakpoint);
+
   // Marked views on their way into a model's composer, which may not be showing until its pane opens.
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   // Only ever counts up, so a composer that took one handoff never mistakes the next for it.
   const handoffs = useRef(0);
-  const mode = (model && modes[model.id]) || model?.last_run?.mode || "shape";
-  const next: NextRequest = {
-    intelligence: useIntelligence(model, mode),
-    mode,
-    onMode: (picked) => {
-      if (!model) {
-        return;
-      }
-      setModes((current) => ({ ...current, [model.id]: picked }));
-      // Back to what the mode starts with, until the person switches it themselves.
-      setResumes((current) => {
-        const kept = { ...current };
-        delete kept[model.id];
-        return kept;
-      });
-    },
-    // On only in the mode of the session it would continue, so switching mode starts a fresh session by default.
-    resume:
-      switched && switched.after === (model?.last_run?.id ?? null)
-        ? switched.resume
-        : mode === (model?.last_session?.mode ?? mode),
-    onResume: (resume) => {
-      if (model) {
-        setResumes((current) => ({
-          ...current,
-          [model.id]: { resume, after: model.last_run?.id ?? null },
-        }));
-      }
-    },
-  };
-  const { settings, layouts } = useSettings();
-  const panes = { models: usePanelRef(), activity: usePanelRef() };
   const search = useRef<HTMLInputElement>(null);
-  // A pane opened or closed from the top bar, which the next layout change saves like a drag.
-  const toggled = useRef(false);
+  // Goes in the folder picked in Your models, or the one the model picked there is in, unless given another.
+  const here = useRef<string | null>(null);
 
   const select = (name: string) => {
     setCreating(false);
     void pick(name);
   };
-  // Goes in the folder picked in Your models, or the one the model picked there is in, unless given another.
-  const here = useRef<string | null>(null);
   const startNew = (start: NewModelStart = {}) => {
     setRequest((before) => ({
       id: before.id + 1,
@@ -185,41 +129,6 @@ function InWorkspace({ display }: { display: Display }) {
     onNew: () => startNew(),
   };
   const models = listing?.models ?? [];
-  const layoutKey = breakpoint === "wide" ? "wide" : "medium";
-  const layout = settings[layoutKey];
-
-  const saveLayout = (
-    widths: Record<"models" | "activity", number>,
-    user: boolean,
-  ) => {
-    if (!user && !toggled.current) {
-      return;
-    }
-    toggled.current = false;
-    updateSettings((current) => ({
-      ...current,
-      [layoutKey]: {
-        models:
-          breakpoint === "wide"
-            ? paneLayout(widths.models, current[layoutKey].models)
-            : current[layoutKey].models,
-        activity: paneLayout(widths.activity, current[layoutKey].activity),
-      },
-    }));
-  };
-
-  const togglePane = (pane: Pane) => {
-    const panel = panes[pane].current;
-    if (!panel) {
-      return;
-    }
-    toggled.current = true;
-    if (panel.isCollapsed()) {
-      panel.expand();
-    } else {
-      panel.collapse();
-    }
-  };
 
   // Shows the composer the marks went into: Activity alone where there is room for one pane, else its pane, opened.
   // Colors tried in the viewer come with the mode they are asked for in.
@@ -232,12 +141,10 @@ function InWorkspace({ display }: { display: Display }) {
     }
     handoffs.current += 1;
     setHandoff({ id: handoffs.current, model: model.id, text, files });
-    const activity = panes.activity.current;
     if (breakpoint === "narrow") {
       setNarrowPane("activity");
-    } else if (activity?.isCollapsed()) {
-      toggled.current = true;
-      activity.expand();
+    } else {
+      expandActivity();
     }
   };
   const taken = useCallback(

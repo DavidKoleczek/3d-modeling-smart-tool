@@ -1,8 +1,8 @@
 import { Dimension } from "@/components/ui/dimension";
 import type { ModelMode, ReasoningEffort } from "@/lib/api";
-import { effortLabel, type Intelligence } from "@/lib/intelligence";
-import { MODE_LABELS } from "@/lib/requests";
-import type { Run } from "@/lib/runs";
+import { effortLabel, type Intelligence } from "@/lib/stores/intelligence";
+import { MODE_LABELS } from "@/lib/models/requests";
+import type { Run } from "@/lib/activity/runs";
 import { timeOfDay } from "@/lib/time";
 
 /**

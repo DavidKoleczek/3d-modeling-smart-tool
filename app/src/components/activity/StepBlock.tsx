@@ -1,17 +1,14 @@
 import { useState } from "react";
 
 import { CallDetail, ReasoningDetail } from "@/components/activity/CallDetail";
-import { ImageDialog, type ShownImage } from "@/components/ImageDialog";
 import { Icon } from "@/components/ui/icon";
+import { ImageDialog, type ShownImage } from "@/components/ui/image-dialog";
 import { LoadingMark } from "@/components/ui/loading-mark";
+import { Elapsed } from "@/components/ui/status-mark";
+import type { Call } from "@/lib/activity/runs";
 import type { ModelSummary } from "@/lib/api";
-import type { Call } from "@/lib/runs";
-import { between, useElapsed } from "@/lib/time";
+import { between } from "@/lib/time";
 import { cn } from "@/lib/utils";
-
-function Running({ since }: { since: string }) {
-  return <>{useElapsed(since)}</>;
-}
 
 /** How much of a call the agent has written out so far, in its characters. */
 function sizeOf(characters: number): string {
@@ -125,7 +122,7 @@ function ToolRow({
           {writing && call.size !== null && <span>{sizeOf(call.size)}</span>}
           {running && <LoadingMark />}
           {running ? (
-            <Running since={call.started} />
+            <Elapsed since={call.started} className="text-inherit" />
           ) : (
             call.finished && between(call.started, call.finished)
           )}
@@ -203,7 +200,7 @@ export function StepBlock({
         {calls.length} {calls.length === 1 ? "step" : "steps"}
         <span className="mono-annotation text-ink-muted">
           {state === "running" ? (
-            <Running since={started} />
+            <Elapsed since={started} className="text-inherit" />
           ) : (
             between(started, finished ?? started)
           )}

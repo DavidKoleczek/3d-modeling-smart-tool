@@ -40,7 +40,7 @@ def installed(monkeypatch: pytest.MonkeyPatch, *names: AgentProvider) -> None:
     monkeypatch.setattr(interface, "find_spec", find_spec)
 
 
-def test_each_agent_provider_says_whether_it_is_installed_and_how_it_is_signed_in(
+def test_each_agent_provider_reports_install_and_sign_in_status(
     signed_in: dict[AgentProvider, str | None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     installed(monkeypatch, "claude")
@@ -61,10 +61,8 @@ def test_each_agent_provider_says_whether_it_is_installed_and_how_it_is_signed_i
     assert "uv tool install" in codex.problem
     assert "[codex]" in codex.problem
 
-
-def test_one_not_signed_in_says_what_to_configure(signed_in: dict[AgentProvider, str | None]) -> None:
+    signed_in["claude"] = None
     claude, _ = lib.list_agent_providers().agent_providers
-
     assert (claude.installed, claude.signed_in, claude.signed_in_with) == (True, False, None)
     assert claude.problem == "claude has no credentials. Set them up."
 

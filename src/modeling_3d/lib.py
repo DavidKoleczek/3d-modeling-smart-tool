@@ -11,17 +11,10 @@ from modeling_3d.capabilities.app import server as app_module
 from modeling_3d.capabilities.app import settings as app_settings
 from modeling_3d.capabilities.app import windows_app as app_windows_app
 from modeling_3d.capabilities.app import workspaces as app_workspaces
-from modeling_3d.capabilities.app.mcp_server import AppServer
+from modeling_3d.capabilities.app.mcp_server import AppCapabilities, AppServer
 from modeling_3d.capabilities.blender import blender
-from modeling_3d.capabilities.create_3d_model import (
-    activity,
-    constants,
-    create,
-    folders,
-    intelligence_models,
-    models,
-    runs,
-)
+from modeling_3d.capabilities.create_3d_model import activity, create, folders, intelligence_models, models, runs
+from modeling_3d.capabilities.create_3d_model.agent_setup import constants as agent_constants
 from modeling_3d.capabilities.create_3d_model.check import check
 from modeling_3d.capabilities.create_3d_model.record import models_directory, resolve_workspace
 from modeling_3d.capabilities.create_3d_model.runs import ModelRun
@@ -89,31 +82,33 @@ def app_server(workspace: Path | None = None) -> AppServer:
         skill_module.DISTRIBUTION,
         version(),
         None if workspace is None else resolve_workspace(workspace),
-        list_models=models.list_3d_models,
-        view_model=models.view_3d_model,
-        rename_model=rename_3d_model,
-        delete_model=delete_3d_model,
-        create_folder=create_folder,
-        move_folder=move_folder,
-        delete_folder=delete_folder,
-        create_model=create.create_3d_model,
-        rig_model=create.rig_3d_model,
-        color_model=create.color_3d_model,
-        detail_model=create.detail_3d_model,
-        check_model=check.check_3d_model,
-        steer_model=create.steer_3d_model,
-        cancel_model=create.cancel_3d_model,
-        read_activity=activity.read_3d_model_activity,
-        read_tool_call=activity.read_3d_model_tool_call,
-        list_intelligence=intelligence_models.list_intelligence_models,
-        list_agent_providers=agent_providers.list_agent_providers,
-        default_prompts=constants.UNASKED,
-        settings_path=app_settings.settings_path(),
-        workspaces_path=app_workspaces.workspaces_path(),
-        open_folder=app_folders.open_folder,
-        choose_files=app_folders.choose_files,
-        choose_folder=app_folders.choose_folder,
-        windows_app=app_windows_app.take_address(),
+        AppCapabilities(
+            list_models=models.list_3d_models,
+            view_model=models.view_3d_model,
+            rename_model=rename_3d_model,
+            delete_model=delete_3d_model,
+            create_folder=create_folder,
+            move_folder=move_folder,
+            delete_folder=delete_folder,
+            create_model=create.create_3d_model,
+            rig_model=create.rig_3d_model,
+            color_model=create.color_3d_model,
+            detail_model=create.detail_3d_model,
+            check_model=check.check_3d_model,
+            steer_model=create.steer_3d_model,
+            cancel_model=create.cancel_3d_model,
+            read_activity=activity.read_3d_model_activity,
+            read_tool_call=activity.read_3d_model_tool_call,
+            list_intelligence=intelligence_models.list_intelligence_models,
+            list_agent_providers=agent_providers.list_agent_providers,
+            default_prompts=agent_constants.UNASKED,
+            settings_path=app_settings.settings_path(),
+            workspaces_path=app_workspaces.workspaces_path(),
+            open_folder=app_folders.open_folder,
+            choose_files=app_folders.choose_files,
+            choose_folder=app_folders.choose_folder,
+            windows_app=app_windows_app.take_address(),
+        ),
     )
 
 

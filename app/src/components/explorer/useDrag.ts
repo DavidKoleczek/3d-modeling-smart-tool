@@ -6,6 +6,8 @@ import {
   type RefObject,
 } from "react";
 
+import { DRAG_SLACK, edgeScroll } from "@/components/explorer/pointer";
+
 /** What is being dragged over the list. */
 export type Dragging = {
   /** The entries of the list being dragged, by their paths. */
@@ -26,12 +28,7 @@ type Options = {
   onDrop: (paths: string[], folder: string) => void;
 };
 
-// How far the pointer moves with the button down before it is dragging rather than clicking.
-const SLACK = 4;
 const HOLD_MS = 600;
-// How near the top or bottom edge the pointer scrolls the list, and how far each frame at most.
-const EDGE = 24;
-const SCROLL = 14;
 
 function pathAt(target: Element | null): string | null {
   return target?.closest<HTMLElement>("[data-path]")?.dataset.path ?? null;
@@ -93,20 +90,6 @@ export function useDrag(
     };
   };
 
-  const scroll = (element: HTMLElement, x: number, y: number) => {
-    const bounds = element.getBoundingClientRect();
-    if (x < bounds.left || x > bounds.right) {
-      return;
-    }
-    const past =
-      y < bounds.top + EDGE
-        ? y - bounds.top - EDGE
-        : y > bounds.bottom - EDGE
-          ? y - bounds.bottom + EDGE
-          : 0;
-    element.scrollTop += Math.min(SCROLL, Math.max(-SCROLL, past));
-  };
-
   const start = (event: ReactPointerEvent) => {
     const element = list.current;
     const target = event.target as HTMLElement;
@@ -150,7 +133,7 @@ export function useDrag(
     };
 
     const tick = () => {
-      scroll(element, pointer.current.x, pointer.current.y);
+      edgeScroll(element, pointer.current.y, pointer.current.x);
       // What is under the pointer changes as the list scrolls, and as a folder opens.
       update();
       frame = requestAnimationFrame(tick);
@@ -186,7 +169,8 @@ export function useDrag(
       pointer.current = { x: moved.clientX, y: moved.clientY };
       if (paths === null) {
         if (
-          Math.hypot(moved.clientX - from.x, moved.clientY - from.y) < SLACK
+          Math.hypot(moved.clientX - from.x, moved.clientY - from.y) <
+          DRAG_SLACK
         ) {
           return;
         }

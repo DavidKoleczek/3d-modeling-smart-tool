@@ -5,13 +5,11 @@ from pathlib import Path
 import re
 import shutil
 import sys
-import tempfile
 import time
 from typing import NamedTuple
 
 from pydantic import ValidationError
 
-from modeling_3d.capabilities.create_3d_model.references import SKIPPED_FOLDERS
 from modeling_3d.schemas import (
     APP_STATE_FOLDER,
     MODELS_FOLDER,
@@ -20,6 +18,13 @@ from modeling_3d.schemas import (
     ModelRecord,
     ModelRunRecord,
     ModelRuns,
+)
+from modeling_3d.shared.files import (
+    REPLACE_ATTEMPTS,
+    REPLACE_WAIT_SECONDS,
+    SKIPPED_FOLDERS,
+    read_atomically,
+    write_atomically,
 )
 
 # region: A models directory
@@ -53,11 +58,6 @@ REPORT = Path("checks") / "report.json"
 EVENTS = "events.jsonl"
 PROCESS_LOG = "process.log"
 # endregion
-
-# Windows refuses to replace a file another process has open, such as a UX reading runs.json, and to open one being
-# replaced; both are brief.
-REPLACE_ATTEMPTS = 20
-REPLACE_WAIT_SECONDS = 0.05
 
 
 def resolve_workspace(workspace: Path | None) -> Path:
@@ -173,37 +173,6 @@ def folders_above(name: str) -> list[str]:
 def last_session(record: ModelRecord) -> ModelRunRecord | None:
     """The latest run with a session, which a request continues when it resumes without naming a session."""
     return next((run for run in reversed(record.runs) if run.session_id is not None), None)
-
-
-def read_atomically(path: Path) -> str:
-    # Windows refuses to open a file in the moment another process replaces it, as write_atomically does.
-    for _ in range(REPLACE_ATTEMPTS - 1):
-        try:
-            return path.read_text(encoding="utf-8")
-        except PermissionError:
-            time.sleep(REPLACE_WAIT_SECONDS)
-    return path.read_text(encoding="utf-8")
-
-
-def write_atomically(path: Path, text: str) -> None:
-    # Written aside and renamed, because other processes read it while this one writes it. Each write has a file of its
-    # own to rename, so two at once never take each other's.
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
-    ) as file:
-        partial = Path(file.name)
-        file.write(text)
-    try:
-        for attempt in range(REPLACE_ATTEMPTS):
-            try:
-                partial.replace(path)
-                return
-            except PermissionError:
-                if attempt == REPLACE_ATTEMPTS - 1:
-                    raise
-                time.sleep(REPLACE_WAIT_SECONDS)
-    finally:
-        partial.unlink(missing_ok=True)
 
 
 def read_events(path: Path, offset: int = 0) -> tuple[list[ModelEvent], int]:

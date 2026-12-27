@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 const FIELD =
@@ -21,6 +22,49 @@ export function Label({ className, ...props }: ComponentProps<"label">) {
       className={cn("mb-1.5 block text-label text-ink", className)}
       {...props}
     />
+  );
+}
+
+/** A search box with a leading icon and an optional clear button when non-empty. */
+export function SearchInput({
+  value,
+  onChange,
+  onClear,
+  clearLabel = "Clear search",
+  className,
+  ...props
+}: Omit<ComponentProps<"input">, "type" | "value" | "onChange"> & {
+  value: string;
+  onChange: (value: string) => void;
+  onClear?: () => void;
+  clearLabel?: string;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex h-7 items-center gap-1.5 rounded-sm border border-line-control bg-field pr-1 pl-2 text-ink-muted focus-within:border-ink focus-within:bg-panel",
+        className,
+      )}
+    >
+      <Icon name="search" />
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-w-0 flex-1 bg-transparent text-label font-normal text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden"
+        {...props}
+      />
+      {onClear && value && (
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label={clearLabel}
+          className="grid size-5 shrink-0 place-items-center rounded-sm text-ink-muted hover:bg-hover hover:text-ink"
+        >
+          <Icon name="close" />
+        </button>
+      )}
+    </label>
   );
 }
 

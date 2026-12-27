@@ -2,7 +2,7 @@ import { Html, Line } from "@react-three/drei";
 import { useMemo } from "react";
 import { Box3, Vector3, type Object3D } from "three";
 
-import { meters } from "@/lib/stats";
+import { meters } from "@/lib/format";
 
 type Point = [number, number, number];
 

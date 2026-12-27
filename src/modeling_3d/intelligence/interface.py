@@ -8,7 +8,9 @@ import sys
 from typing import Protocol
 
 from modeling_3d.core.skill import DISTRIBUTION, repository_url
-from modeling_3d.intelligence import claude_steps, codex_steps
+from modeling_3d.intelligence.claude import steps as claude_steps
+from modeling_3d.intelligence.codex import sessions as codex_sessions
+from modeling_3d.intelligence.codex import steps as codex_steps
 from modeling_3d.intelligence.schemas import AgentEvent, AgentRequest, AgentResult, AgentStep, Steering
 from modeling_3d.schemas import AGENT_PROVIDERS, AgentProvider, Modeling3dError, ToolCall
 
@@ -17,8 +19,6 @@ SDK_MODULES: dict[AgentProvider, str] = {
     "codex": "openai_codex",
     "claude": "claude_agent_sdk",
 }
-# Codex sessions found already, by Codex home: listings ask every second, and Codex keeps a session until it is deleted.
-_CODEX_SESSIONS: set[tuple[Path, str]] = set()
 
 
 class AgentRun(Protocol):
@@ -98,11 +98,11 @@ def resolve_intelligence(agent_provider: AgentProvider | None = None, model: str
     """
     match resolve_agent_provider(agent_provider):
         case "codex":
-            from modeling_3d.intelligence.codex import CodexIntelligence
+            from modeling_3d.intelligence.codex.client import CodexIntelligence
 
             return CodexIntelligence()
         case "claude":
-            from modeling_3d.intelligence.claude import ClaudeIntelligence
+            from modeling_3d.intelligence.claude.client import ClaudeIntelligence
 
             return ClaudeIntelligence()
 
@@ -131,13 +131,13 @@ def agent_signed_in_with(agent_provider: AgentProvider) -> str:
     to configure when it is not, or why the runtime did not start."""
     match agent_provider:
         case "codex":
-            from modeling_3d.intelligence import codex
+            from modeling_3d.intelligence.codex import client as codex_client
 
-            return codex.signed_in_with()
+            return codex_client.signed_in_with()
         case "claude":
-            from modeling_3d.intelligence import claude
+            from modeling_3d.intelligence.claude import client as claude_client
 
-            return claude.signed_in_with()
+            return claude_client.signed_in_with()
 
 
 def agent_steps(agent_provider: AgentProvider) -> Callable[[AgentEvent, Path], list[AgentStep]]:
@@ -167,19 +167,7 @@ def can_resume(agent_provider: AgentProvider, session_id: str | None) -> bool:
             # It resumes from the copy in `AgentRequest.session_directory`, which goes wherever the model goes.
             return True
         case "codex":
-            return _codex_keeps(session_id)
-
-
-def _codex_keeps(session_id: str) -> bool:
-    """Whether Codex has the session's rollout file where its resume looks for it, by the name Codex gives it."""
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-    if (home, session_id) in _CODEX_SESSIONS:
-        return True
-    pattern = f"rollout-*-{session_id}*.jsonl*"
-    if any(next((home / folder).rglob(pattern), None) for folder in ("sessions", "archived_sessions")):
-        _CODEX_SESSIONS.add((home, session_id))
-        return True
-    return False
+            return codex_sessions.codex_keeps(session_id)
 
 
 def state_directory(agent_provider: AgentProvider) -> Path:

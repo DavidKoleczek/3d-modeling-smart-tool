@@ -1,3 +1,6 @@
+import { cssToken } from "@/lib/scene/tokens";
+import { base64ToBytes, clamp } from "@/lib/utils";
+
 /** A box as fractions of the still's width and height, from its top left corner. */
 export type Box = { x: number; y: number; width: number; height: number };
 
@@ -50,10 +53,6 @@ export const CORNERS: Corner[] = [
   "bottom-left",
   "bottom-right",
 ];
-
-function clamp(value: number, low = 0, high = 1): number {
-  return Math.min(high, Math.max(low, value));
-}
 
 /** The point of `event` as fractions of `element`, kept inside it. */
 export function pointIn(
@@ -115,12 +114,6 @@ export function nextId(markup: Markup): number {
   return Math.max(0, ...ids) + 1;
 }
 
-function token(name: string): string {
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue(`--${name}`)
-    .trim();
-}
-
 /**
  * The still with each mark drawn on it, numbered from `first`, and which of `count` views it is in its top left corner,
  * as a PNG data URL. The view shows neither, but the agent needs them to tell which note goes with which box, and
@@ -146,7 +139,7 @@ async function drawMarks(
     );
   }
   const unit = still.scale;
-  const ink = token("accent-ink");
+  const ink = cssToken("accent-ink");
   const font = (size: number) =>
     `600 ${size * unit}px "Geist Mono Variable", ui-monospace, monospace`;
   context.drawImage(image, 0, 0);
@@ -172,7 +165,7 @@ async function drawMarks(
     const top = y >= badge ? y - badge : y;
     context.fillStyle = ink;
     context.fillRect(x - edge, top, badge, badge);
-    context.fillStyle = token("panel");
+    context.fillStyle = cssToken("panel");
     context.fillText(
       String(first + index),
       x - edge + badge / 2,
@@ -186,14 +179,14 @@ async function drawMarks(
   context.font = font(28);
   context.textAlign = "left";
   const height = 50 * unit;
-  context.fillStyle = token("ink");
+  context.fillStyle = cssToken("ink");
   context.fillRect(
     margin,
     margin,
     context.measureText(label).width + 2 * padding,
     height,
   );
-  context.fillStyle = token("panel");
+  context.fillStyle = cssToken("panel");
   context.fillText(label, margin + padding, margin + height / 2);
   return canvas.toDataURL("image/png");
 }
@@ -236,7 +229,7 @@ export async function markupRequest(markup: Markup): Promise<MarkupRequest> {
 export function markupFiles(request: MarkupRequest): File[] {
   return request.views.map((view, index) => {
     const [header = "", data = ""] = view.image.split(",", 2);
-    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    const bytes = base64ToBytes(data);
     const type = /^data:([^;,]+)/.exec(header)?.[1] ?? "image/png";
     return new File([bytes], `marked-view-${index + 1}.png`, { type });
   });

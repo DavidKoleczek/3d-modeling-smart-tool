@@ -36,6 +36,32 @@ export function pathIn(directory: string, name: string): string {
   return `${top}${separator}${name.split("/").join(separator)}`;
 }
 
+/** A directory as the app shows it, by its last two folders, such as `toys\.modeling-3d`. */
+export function shortDirectory(path: string): string {
+  const separator = path.includes("\\") ? "\\" : "/";
+  return path.split(separator).filter(Boolean).slice(-2).join(separator);
+}
+
+/** The parent path of an OS path, preserving its separator, or "" when none. */
+export function parentOf(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return cut <= 0 ? "" : trimmed.slice(0, cut);
+}
+
+/** Replace a leading home folder with `~` for compact display. */
+export function shortFolder(folder: string, home: string): string {
+  const clean = home.replace(/[\\/]+$/, "");
+  if (folder === clean) {
+    return "~";
+  }
+  const rest = folder.slice(clean.length);
+  return folder.startsWith(clean) &&
+    (rest.startsWith("\\") || rest.startsWith("/"))
+    ? `~${rest}`
+    : folder;
+}
+
 /** Names in the order a file manager lists them: whatever their case, and `bear-2` before `bear-10`. */
 export function byName(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });

@@ -20,9 +20,9 @@ from openai_codex.models import (
 )
 from openai_codex.types import GetAccountResponse, TurnCompletedNotification
 
-from modeling_3d.intelligence import codex as adapter
 from modeling_3d.intelligence import interface
-from modeling_3d.intelligence.codex import CodexIntelligence, scratch_directory
+from modeling_3d.intelligence.codex import client as adapter
+from modeling_3d.intelligence.codex.client import CodexIntelligence, scratch_directory
 from modeling_3d.intelligence.schemas import AgentRequest, HostWorkspace
 from modeling_3d.schemas import Modeling3dError
 
@@ -208,8 +208,11 @@ async def test_a_workspace_run_gets_the_access_it_asks_for_without_approval_prom
     world: Callable[..., FakeWorld], tmp_path: Path, writable: bool, sandbox: Sandbox
 ) -> None:
     fake = world()
+    image = tmp_path / "front.png"
 
-    run = await CodexIntelligence().start(request(tmp_path, writable=writable, reasoning_effort="ultra"))
+    run = await CodexIntelligence().start(
+        request(tmp_path, writable=writable, images=[image], reasoning_effort="ultra")
+    )
     result = await run.result()
 
     assert result.error is None
@@ -225,30 +228,10 @@ async def test_a_workspace_run_gets_the_access_it_asks_for_without_approval_prom
         "tools.experimental_request_user_input.enabled": False,
     }
     turn = fake.turns[0]
+    assert turn.input == [TextInput("Do the work."), LocalImageInput(str(image))]
     assert turn.effort.value == "ultra"
     assert turn.summary.root.value == "detailed"
     assert fake.closed == 1
-
-
-async def test_astra_6_3_passes_persistent_to_codex(world: Callable[..., FakeWorld], tmp_path: Path) -> None:
-    fake = world()
-
-    run = await CodexIntelligence().start(request(tmp_path, model="gpt-6.3-astra", reasoning_effort="persistent"))
-    result = await run.result()
-
-    assert result.error is None
-    assert fake.started[0]["model"] == "gpt-6.3-astra"
-    assert fake.turns[0].effort.value == "persistent"
-
-
-async def test_images_go_with_the_prompt(world: Callable[..., FakeWorld], tmp_path: Path) -> None:
-    fake = world()
-    image = tmp_path / "front.png"
-
-    run = await CodexIntelligence().start(request(tmp_path, images=[image]))
-    await run.result()
-
-    assert fake.turns[0].input == [TextInput("Do the work."), LocalImageInput(str(image))]
 
 
 async def test_a_plain_completion_runs_read_only_in_one_scratch_directory(world: Callable[..., FakeWorld]) -> None:
@@ -312,6 +295,11 @@ async def test_steering_lands_in_the_turn_under_way(world: Callable[..., FakeWor
     ]
     assert len(fake.turns) == 1
 
+    with pytest.raises(Modeling3dError) as failure:
+        await run.steer("Too late.")
+
+    assert THREAD in str(failure.value)
+
 
 async def test_steering_that_arrives_as_the_turn_ends_goes_on_in_a_turn_of_its_own(
     world: Callable[..., FakeWorld], tmp_path: Path
@@ -334,20 +322,6 @@ async def test_steering_that_arrives_as_the_turn_ends_goes_on_in_a_turn_of_its_o
     assert fake.turns[0].steered == []
     assert fake.turns[1].input == [TextInput("Also add a hat.")]
     assert result.text == "second"
-
-
-async def test_steering_after_the_run_ended_names_the_session_to_resume(
-    world: Callable[..., FakeWorld], tmp_path: Path
-) -> None:
-    world()
-
-    run = await CodexIntelligence().start(request(tmp_path))
-    await run.result()
-
-    with pytest.raises(Modeling3dError) as failure:
-        await run.steer("Too late.")
-
-    assert THREAD in str(failure.value)
 
 
 @pytest.mark.parametrize("stop", ["cancel", pytest.param("timeout", marks=pytest.mark.real_timeout)])

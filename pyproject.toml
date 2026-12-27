@@ -104,7 +104,7 @@ pythonpath = ["tests"]
 addopts = '--import-mode=importlib -n auto --maxprocesses 8 -m "not (mcp_process or detached or real_timeout)"'
 markers = [
     "mcp_process: starts `modeling-3d mcp` as a process. Run after changing adapters/mcp.py, the mcp command in cli.py, or open_app and which tools a client sees in capabilities/app/.",
-    "detached: starts a run in a process of its own. Run after changing background.py, how create.py starts a detached run, DetachedRun in runs.py, or the app's tools that start, steer, and cancel runs.",
+    "detached: starts a run in a process of its own. Run after changing background.py, detach.py, create.py, DetachedRun in runs.py, or the app's tools that start, steer, and cancel runs.",
     "real_timeout: waits out a real timeout. Run after changing how a run, or either agent provider, times out.",
 ]
 

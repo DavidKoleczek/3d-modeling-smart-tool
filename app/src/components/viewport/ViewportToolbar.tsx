@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Divider } from "@/components/ui/divider";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Tooltip } from "@/components/ui/tooltip";
 import { AppearanceMenu } from "@/components/viewport/AppearanceMenu";
@@ -13,10 +14,6 @@ const TOOLS: { tool: ViewTool; label: string; key: string; icon: IconName }[] =
     { tool: "rig", label: "Rig", key: "R", icon: "rig" },
     { tool: "surface", label: "Surface", key: "S", icon: "surface" },
   ];
-
-function Divider() {
-  return <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />;
-}
 
 /**
  * The viewport's tools: Fit, then the toggles for the grid, mesh edges, dimension lines, the rig, and the surface, which work on
@@ -62,7 +59,7 @@ export function ViewportToolbar({
         </Button>
       </Tooltip>
       <AppearanceMenu modelId={modelId} compact={compact} locked={locked} />
-      <Divider />
+      <Divider className="mx-0.5" />
       {TOOLS.map(({ tool, label, key, icon }) => (
         <Tooltip key={tool} content={label} keys={key}>
           <Button
@@ -77,7 +74,7 @@ export function ViewportToolbar({
           </Button>
         </Tooltip>
       ))}
-      {(onRenders || onChecks) && <Divider />}
+      {(onRenders || onChecks) && <Divider className="mx-0.5" />}
       {onRenders && (
         <Tooltip content="Renders" keys="2">
           <Button size={size} icon aria-label="Renders" onClick={onRenders}>

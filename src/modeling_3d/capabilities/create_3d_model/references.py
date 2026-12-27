@@ -6,9 +6,7 @@ import shutil
 
 from modeling_3d.intelligence.schemas import IMAGE_MEDIA_TYPES
 from modeling_3d.schemas import Modeling3dError
-
-# Folders a folder reference leaves out, beside hidden ones.
-SKIPPED_FOLDERS = ("node_modules", "__pycache__")
+from modeling_3d.shared.files import SKIPPED_FOLDERS
 
 
 def resolve_references(paths: list[Path]) -> list[Path]:

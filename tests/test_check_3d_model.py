@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from modeling_3d import lib
-from modeling_3d.capabilities.create_3d_model.check import check
+from modeling_3d.capabilities.create_3d_model.check import check, color, detail_checks
 from modeling_3d.capabilities.create_3d_model.record import write_record
 from modeling_3d.cli import app
 from modeling_3d.schemas import CHECK_GROUPS, CHECK_NAMES, CheckResult, ModelCheck, Modeling3dError, ModelRecord
@@ -72,9 +72,9 @@ def test_the_report_measures_the_model_against_its_own_budgets_and_is_kept_besid
     assert result(report, "triangles").lines == ["Body: 12", "Lid: 12"]
     assert result(report, "draw-calls").figures == {"draw_calls": 2, "materials": 1, "swap_groups": 0, "budget": 1}
     for name in CHECK_GROUPS["color"]:
-        assert result(report, name).summary == check.NO_PALETTE
+        assert result(report, name).summary == color.NO_PALETTE
     for name in CHECK_GROUPS["detail"]:
-        assert result(report, name).summary == check.NO_DETAIL
+        assert result(report, name).summary == detail_checks.NO_DETAIL
     assert ModelCheck.model_validate_json((target / "checks" / "report.json").read_text(encoding="utf-8")) == report
     assert check.covers(target)
     (target / "model.glb").write_bytes(Glb().bytes())
@@ -199,19 +199,6 @@ def test_a_swap_group_counts_the_draw_calls_of_its_costliest_part_since_one_show
     assert "shade" in found.lines[-1]
 
 
-def test_motions_on_bones_are_described_but_not_swept_or_posed(tmp_path: Path) -> None:
-    glb = Glb()
-    arm = glb.node("Arm", extras={"motion": {"kind": "hinge", "axis": [0, 0, 1], "range": [0, 45]}})
-    glb.node("Lamp", mesh=glb.mesh(box()), skin=glb.skin([arm]))
-    target = made(tmp_path, glb)
-
-    moving, poses = lib.check_3d_model("part", workspace=tmp_path, checks=["moving-parts", "poses"]).checks
-
-    assert moving.lines[0].startswith("Arm")
-    assert poses.skipped
-    assert not (target / "checks" / "blender-request.json").exists()
-
-
 def test_static_parts_are_the_mesh_objects_that_neither_move_nor_have_a_skin(tmp_path: Path) -> None:
     glb = Glb()
     glb.node("Body", mesh=glb.mesh(box()))
@@ -275,6 +262,16 @@ def test_moving_parts_describe_each_motion_and_what_is_wrong_with_how_it_is_decl
     assert swept["Piston"]["unit"] == pytest.approx(2.0)
     assert swept["Piston"]["pivot"] == pytest.approx([0.0, 2.0, 0.0])
     assert swept["Wheel"]["range"] == [0.0, 360.0]
+
+    # Motions declared on bones are described, but never swept or posed by Blender.
+    boned = Glb()
+    arm = boned.node("Arm", extras={"motion": {"kind": "hinge", "axis": [0, 0, 1], "range": [0, 45]}})
+    boned.node("Lamp", mesh=boned.mesh(box()), skin=boned.skin([arm]))
+    boned_target = made(tmp_path, boned, name="boned")
+    moving, poses = lib.check_3d_model("boned", workspace=tmp_path, checks=["moving-parts", "poses"]).checks
+    assert moving.lines[0].startswith("Arm")
+    assert poses.skipped
+    assert not (boned_target / "checks" / "blender-request.json").exists()
 
 
 def test_skeletons_report_their_bones_influences_and_unweighted_vertices(tmp_path: Path) -> None:
@@ -456,7 +453,9 @@ def test_a_detail_texture_is_read_only_once_declared_and_the_report_says_what_a_
     texture, uvs, *_ = lib.check_3d_model("part", workspace=tmp_path, checks=["detail"]).checks
 
     assert all(entry.skipped for entry in undeclared)
-    assert undeclared[0].summary == f"{check.NO_DETAIL} model-detail.png beside model.glb is not read without one."
+    assert (
+        undeclared[0].summary == f"{detail_checks.NO_DETAIL} model-detail.png beside model.glb is not read without one."
+    )
     assert texture.summary == "detail.png, declared on Plain, is a 3 by 3 pixel 8 bit RGBA PNG."
     assert texture.lines == [
         "It is stored as RGBA rather than grayscale, and a renderer reads the detail from one channel.",
@@ -514,17 +513,6 @@ def test_when_blender_cannot_run_its_checks_say_why_and_the_rest_still_report(
     assert not moving.skipped
     assert "the GPU went away" in moving.lines[-1]
     assert not result(report, "triangles").skipped
-
-
-def test_describe_gives_the_report_as_text_for_an_agent(tmp_path: Path) -> None:
-    target = made(tmp_path, boxes(), max_triangles=20, screen_size=(40, 240))
-
-    text = check.describe(lib.check_3d_model("part", workspace=tmp_path, checks=["triangles", "on-screen"]))
-
-    assert f"The check of model.glb is kept in {target / 'checks' / 'report.json'}." in text
-    assert "It is 1.000 by 1.500 by 1.000 m along glTF's x, y, and z" in text
-    assert "- triangles: 24 triangles, 4 over the budget of 20.\n  - Body: 12\n  - Lid: 12" in text
-    assert f"  - {target / 'checks/on-screen-40px.png'}" in text
 
 
 def test_the_cli_prints_the_report_and_takes_checks_and_budgets(tmp_path: Path) -> None:

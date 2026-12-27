@@ -5,18 +5,11 @@ import {
   type RefObject,
 } from "react";
 
+import { DRAG_SLACK, edgeScroll } from "@/components/explorer/pointer";
+import { clamp } from "@/lib/utils";
+
 /** A box drawn over the list, placed in the list's own scrolled space. */
 export type Box = { left: number; top: number; width: number; height: number };
-
-// How far the pointer moves with the button down before it is drawing a box rather than clicking.
-const SLACK = 4;
-// How near the top or bottom edge the pointer scrolls the list, and how far each frame at most.
-const EDGE = 24;
-const SCROLL = 14;
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, value));
-}
 
 /**
  * A box drawn by dragging from the blank space of a list, as a file manager selects with. The drag starts anywhere
@@ -97,16 +90,7 @@ export function useBox(
     };
 
     const scroll = () => {
-      const now = element.getBoundingClientRect();
-      const past =
-        pointer.y < now.top + EDGE
-          ? pointer.y - now.top - EDGE
-          : pointer.y > now.bottom - EDGE
-            ? pointer.y - now.bottom + EDGE
-            : 0;
-      const before = element.scrollTop;
-      element.scrollTop += clamp(past, -SCROLL, SCROLL);
-      if (element.scrollTop !== before) {
+      if (edgeScroll(element, pointer.y)) {
         draw();
       }
       frame = requestAnimationFrame(scroll);
@@ -120,7 +104,7 @@ export function useBox(
       }
       pointer = { x: moved.clientX, y: moved.clientY };
       if (touch === null) {
-        if (Math.hypot(pointer.x - from.x, pointer.y - from.y) < SLACK) {
+        if (Math.hypot(pointer.x - from.x, pointer.y - from.y) < DRAG_SLACK) {
           return;
         }
         touch = onStart(adding);

@@ -9,6 +9,8 @@ import {
   type Object3D,
 } from "three";
 
+import { isVisibleInTree } from "@/lib/scene/scene";
+
 // Edges between faces that meet at less than this many degrees are left out, so a smooth surface stays quiet.
 const CREASE_DEGREES = 20;
 
@@ -16,12 +18,7 @@ const CREASE_DEGREES = 20;
 function follow(meshes: [LineSegments, Mesh][]) {
   for (const [lines, mesh] of meshes) {
     lines.matrix.copy(mesh.matrixWorld);
-    // A part hidden on its own may be a group holding the mesh.
-    let shown = mesh.visible;
-    mesh.traverseAncestors((ancestor) => {
-      shown &&= ancestor.visible;
-    });
-    lines.visible = shown;
+    lines.visible = isVisibleInTree(mesh);
   }
 }
 

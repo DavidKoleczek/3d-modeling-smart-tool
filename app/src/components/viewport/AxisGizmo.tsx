@@ -2,11 +2,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, type RefObject } from "react";
 import { Quaternion, Vector3 } from "three";
 
+import type { OrbitControlsLike } from "@/lib/scene/scene";
+
 export type Axis = "x" | "y" | "z";
 export type GizmoApi = { look: (axis: Axis) => void };
-
-/** What the viewport needs of drei's OrbitControls, which `makeDefault` puts in the store untyped. */
-type Orbit = { target: Vector3; update: () => void };
 
 const AXES: Axis[] = ["x", "y", "z"];
 const DIRECTIONS: Record<Axis, Vector3> = {
@@ -36,7 +35,9 @@ export function GizmoDriver({
   movedRef: RefObject<boolean>;
 }) {
   const camera = useThree((state) => state.camera);
-  const controls = useThree((state) => state.controls) as Orbit | null;
+  const controls = useThree(
+    (state) => state.controls,
+  ) as OrbitControlsLike | null;
 
   useEffect(() => {
     apiRef.current = {

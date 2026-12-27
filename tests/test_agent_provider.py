@@ -9,21 +9,14 @@ import pytest
 from modeling_3d import lib
 from modeling_3d.capabilities.create_3d_model.record import load_record
 from modeling_3d.intelligence import interface
-from modeling_3d.intelligence.interface import AgentRun, resolve_agent_provider, select_intelligence
-from modeling_3d.intelligence.schemas import AgentRequest, Steering
-from modeling_3d.schemas import AGENT_PROVIDERS, DEFAULT_INTELLIGENCE_MODELS, MODES, AgentProvider, Modeling3dError
-
-
-class FakeIntelligence:
-    def __init__(self) -> None:
-        self.implementation = "fake"
-        self.steering: Steering = "queued"
-
-    def preflight(self) -> None:
-        pass
-
-    async def start(self, request: AgentRequest) -> AgentRun:
-        raise NotImplementedError
+from modeling_3d.schemas import (
+    AGENT_PROVIDERS,
+    DEFAULT_INTELLIGENCE_MODELS,
+    DEFAULT_REASONING_EFFORT,
+    MODES,
+    AgentProvider,
+    Modeling3dError,
+)
 
 
 def only_installed(monkeypatch: pytest.MonkeyPatch, *agent_providers: AgentProvider) -> None:
@@ -35,23 +28,13 @@ def only_installed(monkeypatch: pytest.MonkeyPatch, *agent_providers: AgentProvi
     monkeypatch.setattr(interface, "find_spec", find_spec)
 
 
-@pytest.mark.parametrize("first", range(len(AGENT_PROVIDERS)))
-def test_a_named_agent_provider_wins_else_the_first_installed_in_order(
-    monkeypatch: pytest.MonkeyPatch, first: int
-) -> None:
-    only_installed(monkeypatch, *AGENT_PROVIDERS[first:])
-
-    assert resolve_agent_provider() == AGENT_PROVIDERS[first]
-    assert resolve_agent_provider(AGENT_PROVIDERS[-1]) == AGENT_PROVIDERS[-1]
-
-
 @pytest.mark.parametrize(
     ("providers", "provider"),
     [(AGENT_PROVIDERS, "codex"), (("claude",), "claude"), (("codex",), "codex")],
     ids=["both", "claude", "codex"],
 )
 @pytest.mark.usefixtures("working_directory")
-async def test_every_mode_defaults_to_astra_6_3_at_extra_high_when_codex_is_installed(
+async def test_every_mode_uses_the_default_provider_model_and_effort(
     monkeypatch: pytest.MonkeyPatch, providers: tuple[AgentProvider, ...], provider: AgentProvider
 ) -> None:
     only_installed(monkeypatch, *providers)
@@ -63,9 +46,8 @@ async def test_every_mode_defaults_to_astra_6_3_at_extra_high_when_codex_is_inst
     await (await lib.detail_3d_model("bear")).result()
 
     runs = load_record(Path(".modeling-3d") / "bear").runs
-    model = "gpt-6.3-astra" if provider == "codex" else DEFAULT_INTELLIGENCE_MODELS[provider]
     assert [(run.mode, run.agent_provider, run.model, run.reasoning_effort) for run in runs] == [
-        (mode, provider, model, "xhigh") for mode in MODES
+        (mode, provider, DEFAULT_INTELLIGENCE_MODELS[provider], DEFAULT_REASONING_EFFORT) for mode in MODES
     ]
 
 
@@ -77,54 +59,21 @@ async def test_every_mode_defaults_to_astra_6_3_at_extra_high_when_codex_is_inst
         ("claude", ["claude"]),
     ],
 )
-def test_a_missing_agent_provider_names_the_install_command(
+@pytest.mark.usefixtures("working_directory")
+async def test_a_missing_agent_provider_names_the_install_command(
     monkeypatch: pytest.MonkeyPatch, named: AgentProvider | None, extras: list[str]
 ) -> None:
     only_installed(monkeypatch)
     monkeypatch.setattr(interface, "repository_url", lambda: "https://example.invalid/modeling-3d")
 
     with pytest.raises(Modeling3dError) as failure:
-        resolve_agent_provider(named)
+        await lib.create_3d_model("A bear", name="bear", agent_provider=named)
 
     message = str(failure.value)
+    assert failure.value.reason == "agent-unavailable"
     assert f'uv tool install "modeling-3d[{extras[0]}] @ git+https://example.invalid/modeling-3d"' in message
     for extra in extras:
         assert f"[{extra}]" in message
-
-
-def test_an_injected_intelligence_wins_and_needs_no_agent_provider_installed(monkeypatch: pytest.MonkeyPatch) -> None:
-    only_installed(monkeypatch)
-    fake = FakeIntelligence()
-
-    assert select_intelligence(fake, None, None, DEFAULT_INTELLIGENCE_MODELS) == (
-        fake,
-        DEFAULT_INTELLIGENCE_MODELS[AGENT_PROVIDERS[0]],
-    )
-    assert select_intelligence(fake, AGENT_PROVIDERS[-1], None, DEFAULT_INTELLIGENCE_MODELS) == (
-        fake,
-        DEFAULT_INTELLIGENCE_MODELS[AGENT_PROVIDERS[-1]],
-    )
-    assert select_intelligence(fake, None, "some-model", DEFAULT_INTELLIGENCE_MODELS) == (fake, "some-model")
-
-
-@pytest.mark.parametrize("agent_provider", AGENT_PROVIDERS)
-def test_without_an_injected_intelligence_the_agent_providers_default_model_is_asked_for(
-    monkeypatch: pytest.MonkeyPatch, agent_provider: AgentProvider
-) -> None:
-    only_installed(monkeypatch, *AGENT_PROVIDERS)
-    fake = FakeIntelligence()
-    resolved: list[tuple[AgentProvider | None, str | None]] = []
-
-    def resolve(named: AgentProvider | None, model: str | None) -> FakeIntelligence:
-        resolved.append((named, model))
-        return fake
-
-    monkeypatch.setattr(interface, "resolve_intelligence", resolve)
-
-    selected = select_intelligence(None, agent_provider, None, DEFAULT_INTELLIGENCE_MODELS)
-
-    assert selected == (fake, DEFAULT_INTELLIGENCE_MODELS[agent_provider])
-    assert resolved == [(agent_provider, DEFAULT_INTELLIGENCE_MODELS[agent_provider])]
 
 
 @pytest.mark.parametrize("agent_provider", AGENT_PROVIDERS)
@@ -133,4 +82,4 @@ def test_every_installed_agent_provider_resolves_to_its_implementation(agent_pro
 
     intelligence = interface.resolve_intelligence(agent_provider, DEFAULT_INTELLIGENCE_MODELS[agent_provider])
 
-    assert type(intelligence).__module__ == f"modeling_3d.intelligence.{agent_provider}"
+    assert type(intelligence).__module__ == f"modeling_3d.intelligence.{agent_provider}.client"

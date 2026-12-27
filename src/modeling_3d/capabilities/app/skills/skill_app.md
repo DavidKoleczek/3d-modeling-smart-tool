@@ -52,6 +52,10 @@ directory: `%APPDATA%\modeling-3d` on Windows, `~/Library/Application Support/mo
 and `$XDG_CONFIG_HOME/modeling-3d` or `~/.config/modeling-3d` on Linux. The app's Settings shows
 that folder, the workspace, and its `.modeling-3d`, and opens each in the file manager.
 
+When the app stops, an open page says that it is not running, and keeps what the person changes in
+it. It goes on by itself once the app runs on the same port again, so pass `--port` to have a page
+outlast a restart.
+
 The app's view is an MCP App. The page hosts it the way Claude or VS Code would inline, for
 agents that cannot. `mcp`'s `open_app` tool serves the same app from inside a session.
 

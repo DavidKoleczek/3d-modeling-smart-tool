@@ -25,15 +25,11 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from modeling_3d.intelligence import claude as adapter
 from modeling_3d.intelligence import interface
-from modeling_3d.intelligence.claude import (
-    READ_ONLY_TOOLS,
-    WRITE_TOOLS,
-    ClaudeIntelligence,
-    FolderSessionStore,
-    scratch_directory,
-)
+from modeling_3d.intelligence.claude import client as adapter
+from modeling_3d.intelligence.claude.client import READ_ONLY_TOOLS, WRITE_TOOLS, ClaudeIntelligence
+from modeling_3d.intelligence.claude.session_store import FolderSessionStore
+from modeling_3d.intelligence.claude.skills import scratch_directory
 from modeling_3d.intelligence.schemas import AgentRequest, HostWorkspace
 from modeling_3d.schemas import Modeling3dError
 
@@ -327,13 +323,6 @@ async def test_a_steering_message_joins_the_session_and_a_result_before_it_is_ta
 
     assert result.text == "second turn"
     assert fake.clients[0].sent[1]["message"] == {"role": "user", "content": "Also do this."}
-
-
-async def test_steering_an_ended_run_names_the_session_to_resume(world: Callable[..., FakeWorld]) -> None:
-    world()
-
-    run = await ClaudeIntelligence().start(request())
-    await run.result()
 
     with pytest.raises(Modeling3dError) as failure:
         await run.steer("Too late.")

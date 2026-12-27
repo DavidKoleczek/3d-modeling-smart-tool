@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { LoadingMark } from "@/components/ui/loading-mark";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import type { Call } from "@/lib/runs";
+import type { Call } from "@/lib/activity/runs";
 import { useElapsed } from "@/lib/time";
 
 /**

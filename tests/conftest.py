@@ -4,9 +4,9 @@ import sys
 from fakes import FileDialog
 import pytest
 
-from modeling_3d.capabilities.app import folders, mcp_server
+from modeling_3d.capabilities.app import folders, uploads
 from modeling_3d.capabilities.create_3d_model import runs
-from modeling_3d.capabilities.create_3d_model.check import check
+from modeling_3d.capabilities.create_3d_model.check import blender_runner
 
 
 @pytest.fixture
@@ -53,9 +53,9 @@ def codex_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPat
 @pytest.fixture(autouse=True)
 def uploads_directory(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Where the app keeps the references the view sends, so no test touches those of an app running on this machine."""
-    uploads = tmp_path_factory.mktemp("uploads")
-    monkeypatch.setattr(mcp_server, "UPLOADS", uploads)
-    return uploads
+    uploads_dir = tmp_path_factory.mktemp("uploads")
+    monkeypatch.setattr(uploads, "UPLOADS", uploads_dir)
+    return uploads_dir
 
 
 @pytest.fixture(autouse=True)
@@ -78,4 +78,6 @@ def file_dialog(monkeypatch: pytest.MonkeyPatch) -> FileDialog:
 @pytest.fixture(autouse=True)
 def blender(monkeypatch: pytest.MonkeyPatch) -> None:
     """Blender's half of the check, faked, since bpy is a large download and Blender is slow to start."""
-    monkeypatch.setattr(check, "BLENDER_COMMAND", [sys.executable, str(Path(__file__).parent / "fake_blender.py")])
+    monkeypatch.setattr(
+        blender_runner, "BLENDER_COMMAND", [sys.executable, str(Path(__file__).parent / "fake_blender.py")]
+    )

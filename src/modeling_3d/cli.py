@@ -1,4 +1,4 @@
-"""Command line entry point for 3D Modeling"""
+"""Command line entry point for 3D Modeling."""
 
 import asyncio
 from collections.abc import Callable, Coroutine
@@ -35,6 +35,35 @@ from modeling_3d.schemas import (
 
 # Claude Code sets it for the commands its sessions run, so what a session asks for shows in the activity as its own.
 SESSION_VARIABLE = "CLAUDE_CODE_SESSION_ID"
+
+# Shared Typer option definitions so repeated CLI flags stay consistent across commands.
+WorkspaceOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--workspace",
+        help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
+    ),
+]
+AgentWorkspaceOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--workspace",
+        help="The project's top-level directory, where the agent runs and whose .modeling-3d holds the models; here when omitted.",
+    ),
+]
+ResumeSessionOption = Annotated[
+    str,
+    typer.Option(
+        "--resume-session",
+        help="true to continue its last session, false for a fresh one, or the id of one of its sessions.",
+    ),
+]
+ModelOption = Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")]
+ReasoningEffortOption = Annotated[ReasoningEffort, typer.Option("--reasoning-effort")]
+TimeoutOption = Annotated[int | None, typer.Option("--timeout-seconds", min=1)]
+DetachOption = Annotated[
+    bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
+]
 
 
 class CapabilityCommand(TyperCommand):
@@ -164,14 +193,7 @@ def create_3d_model(
     name: Annotated[
         str, typer.Option("--name", help="The model's name; a model by that name in the workspace is changed.")
     ],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, where the agent runs and whose .modeling-3d holds the "
-            "models; here when omitted.",
-        ),
-    ] = None,
+    workspace: AgentWorkspaceOption = None,
     references: Annotated[
         list[Path] | None,
         typer.Option("--reference", help="A file or folder to work from, such as an image or a model; repeatable."),
@@ -203,26 +225,17 @@ def create_3d_model(
             "default for a new model, and the model's own for a change.",
         ),
     ] = None,
-    resume_session: Annotated[
-        str,
-        typer.Option(
-            "--resume-session",
-            help="For a model that exists: true to continue its last session, false for a fresh one, or the id of "
-            "one of its sessions.",
-        ),
-    ] = "false",
+    resume_session: ResumeSessionOption = "false",
     agent_provider: Annotated[
         AgentProvider | None,
         typer.Option(
             "--agent-provider", help=f"{MODE_AGENT_PROVIDERS['shape']} when omitted, else the first installed."
         ),
     ] = None,
-    model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
-    reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
-    detach: Annotated[
-        bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
-    ] = False,
+    model: ModelOption = None,
+    reasoning_effort: ReasoningEffortOption = DEFAULT_REASONING_EFFORT,
+    timeout_seconds: TimeoutOption = None,
+    detach: DetachOption = False,
 ) -> None:
     """Create a 3D model, or change one, printing each event as a JSON line. Model-backed.
 
@@ -239,7 +252,7 @@ def create_3d_model(
                 max_triangles=_count("--max-triangles", max_triangles),
                 max_draw_calls=_count("--max-draw-calls", max_draw_calls),
                 screen_size=_sizes(screen_size),
-                resume_session={"true": True, "false": False}.get(resume_session.lower(), resume_session),
+                resume_session=_parse_resume(resume_session),
                 agent_provider=agent_provider,
                 model=model,
                 reasoning_effort=reasoning_effort,
@@ -263,35 +276,20 @@ def rig_3d_model(
             show_default=False,
         ),
     ] = None,
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, where the agent runs and whose .modeling-3d holds the "
-            "models; here when omitted.",
-        ),
-    ] = None,
+    workspace: AgentWorkspaceOption = None,
     references: Annotated[
         list[Path] | None,
         typer.Option("--reference", help="A file or folder to work from, such as an image; repeatable."),
     ] = None,
-    resume_session: Annotated[
-        str,
-        typer.Option(
-            "--resume-session",
-            help="true to continue its last session, false for a fresh one, or the id of one of its sessions.",
-        ),
-    ] = "false",
+    resume_session: ResumeSessionOption = "false",
     agent_provider: Annotated[
         AgentProvider | None,
         typer.Option("--agent-provider", help=f"{MODE_AGENT_PROVIDERS['rig']} when omitted, else the first installed."),
     ] = None,
-    model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
-    reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
-    detach: Annotated[
-        bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
-    ] = False,
+    model: ModelOption = None,
+    reasoning_effort: ReasoningEffortOption = DEFAULT_REASONING_EFFORT,
+    timeout_seconds: TimeoutOption = None,
+    detach: DetachOption = False,
 ) -> None:
     """Rig a built 3D model so it can move, printing each event as a JSON line. Model-backed.
 
@@ -305,7 +303,7 @@ def rig_3d_model(
                 prompt=prompt,
                 workspace=workspace,
                 references=references,
-                resume_session={"true": True, "false": False}.get(resume_session.lower(), resume_session),
+                resume_session=_parse_resume(resume_session),
                 agent_provider=agent_provider,
                 model=model,
                 reasoning_effort=reasoning_effort,
@@ -329,37 +327,22 @@ def color_3d_model(
             show_default=False,
         ),
     ] = None,
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, where the agent runs and whose .modeling-3d holds the "
-            "models; here when omitted.",
-        ),
-    ] = None,
+    workspace: AgentWorkspaceOption = None,
     references: Annotated[
         list[Path] | None,
         typer.Option("--reference", help="A file or folder to work from, such as concept art; repeatable."),
     ] = None,
-    resume_session: Annotated[
-        str,
-        typer.Option(
-            "--resume-session",
-            help="true to continue its last session, false for a fresh one, or the id of one of its sessions.",
-        ),
-    ] = "false",
+    resume_session: ResumeSessionOption = "false",
     agent_provider: Annotated[
         AgentProvider | None,
         typer.Option(
             "--agent-provider", help=f"{MODE_AGENT_PROVIDERS['color']} when omitted, else the first installed."
         ),
     ] = None,
-    model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
-    reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
-    detach: Annotated[
-        bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
-    ] = False,
+    model: ModelOption = None,
+    reasoning_effort: ReasoningEffortOption = DEFAULT_REASONING_EFFORT,
+    timeout_seconds: TimeoutOption = None,
+    detach: DetachOption = False,
 ) -> None:
     """Color a built 3D model by role from a palette, printing each event as a JSON line. Model-backed.
 
@@ -373,7 +356,7 @@ def color_3d_model(
                 prompt=prompt,
                 workspace=workspace,
                 references=references,
-                resume_session={"true": True, "false": False}.get(resume_session.lower(), resume_session),
+                resume_session=_parse_resume(resume_session),
                 agent_provider=agent_provider,
                 model=model,
                 reasoning_effort=reasoning_effort,
@@ -397,39 +380,24 @@ def detail_3d_model(
             show_default=False,
         ),
     ] = None,
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, where the agent runs and whose .modeling-3d holds the "
-            "models; here when omitted.",
-        ),
-    ] = None,
+    workspace: AgentWorkspaceOption = None,
     references: Annotated[
         list[Path] | None,
         typer.Option(
             "--reference", help="A file or folder to work from, such as a photo of the wear wanted; repeatable."
         ),
     ] = None,
-    resume_session: Annotated[
-        str,
-        typer.Option(
-            "--resume-session",
-            help="true to continue its last session, false for a fresh one, or the id of one of its sessions.",
-        ),
-    ] = "false",
+    resume_session: ResumeSessionOption = "false",
     agent_provider: Annotated[
         AgentProvider | None,
         typer.Option(
             "--agent-provider", help=f"{MODE_AGENT_PROVIDERS['detail']} when omitted, else the first installed."
         ),
     ] = None,
-    model: Annotated[str | None, typer.Option("--model", help="The agent provider's default when omitted.")] = None,
-    reasoning_effort: Annotated[ReasoningEffort, typer.Option("--reasoning-effort")] = DEFAULT_REASONING_EFFORT,
-    timeout_seconds: Annotated[int | None, typer.Option("--timeout-seconds", min=1)] = None,
-    detach: Annotated[
-        bool, typer.Option("--detach", help="Leave the run going in a process of its own once its agent runs.")
-    ] = False,
+    model: ModelOption = None,
+    reasoning_effort: ReasoningEffortOption = DEFAULT_REASONING_EFFORT,
+    timeout_seconds: TimeoutOption = None,
+    detach: DetachOption = False,
 ) -> None:
     """Paint the surface detail of a built 3D model, printing each event as a JSON line. Model-backed.
 
@@ -443,7 +411,7 @@ def detail_3d_model(
                 prompt=prompt,
                 workspace=workspace,
                 references=references,
-                resume_session={"true": True, "false": False}.get(resume_session.lower(), resume_session),
+                resume_session=_parse_resume(resume_session),
                 agent_provider=agent_provider,
                 model=model,
                 reasoning_effort=reasoning_effort,
@@ -461,13 +429,7 @@ def detail_3d_model(
 def steer_3d_model(
     name: Annotated[str, typer.Option("--name", help="The model being worked on.")],
     message: Annotated[str, typer.Option("--message", help="What to tell its agent.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
     references: Annotated[
         list[Path] | None,
         typer.Option("--reference", help="A file or folder to send with it, such as an image; repeatable."),
@@ -480,13 +442,7 @@ def steer_3d_model(
 @app.command()
 def cancel_3d_model(
     name: Annotated[str, typer.Option("--name", help="The model being worked on.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Stop the run working on a model at once; its session can still be resumed. Deterministic."""
     lib.cancel_3d_model(name=name, workspace=workspace)
@@ -526,13 +482,7 @@ def check_3d_model(
             help="The sizes on screen to measure at, in pixels along its longest side at 1080p. Omitted, the model's own.",
         ),
     ] = None,
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Measure a model's model.glb against its budgets and the workflow, printing the report as JSON. Deterministic."""
     report = lib.check_3d_model(
@@ -547,15 +497,7 @@ def check_3d_model(
 
 
 @app.command()
-def list_3d_models(
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
-) -> None:
+def list_3d_models(workspace: WorkspaceOption = None) -> None:
     """List the models in a workspace, newest first, with their state and folders, as JSON. Deterministic."""
     typer.echo(lib.list_3d_models(workspace=workspace).model_dump_json(indent=2))
 
@@ -566,13 +508,7 @@ def read_3d_model_activity(
     after: Annotated[
         str | None, typer.Option("--after", help="The cursor of an earlier read, for only what came since.")
     ] = None,
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Print a model's summary and its activity across every run as JSON. Deterministic."""
     typer.echo(lib.read_3d_model_activity(name=name, workspace=workspace, after=after).model_dump_json(indent=2))
@@ -583,13 +519,7 @@ def read_3d_model_tool_call(
     name: Annotated[str, typer.Option("--name", help="The model whose agent made the call.")],
     run: Annotated[str, typer.Option("--run", help="The run_id of the call's tool entry in the model's activity.")],
     call: Annotated[str, typer.Option("--id", help="The id in that entry's data.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Print one tool call of a model's agent in full, its arguments and output, as JSON. Deterministic."""
     typer.echo(
@@ -600,13 +530,7 @@ def read_3d_model_tool_call(
 @app.command()
 def view_3d_model(
     name: Annotated[str, typer.Option("--name", help="The model to record as the one viewed last.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Record a model as the one viewed last in its workspace, printing its summary as JSON. Deterministic."""
     typer.echo(lib.view_3d_model(name=name, workspace=workspace).model_dump_json(indent=2))
@@ -619,13 +543,7 @@ def rename_3d_model(
         str,
         typer.Option("--new-name", help="Its new name, which its directory takes, after the folders it goes in."),
     ],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Rename a model, or move it to another folder, printing its summary as JSON. Deterministic."""
     typer.echo(lib.rename_3d_model(name=name, new_name=new_name, workspace=workspace).model_dump_json(indent=2))
@@ -634,13 +552,7 @@ def rename_3d_model(
 @app.command()
 def delete_3d_model(
     name: Annotated[str, typer.Option("--name", help="The model to delete.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Delete a model and everything in its directory, stopping a run working on it first. Deterministic."""
     lib.delete_3d_model(name=name, workspace=workspace)
@@ -649,13 +561,7 @@ def delete_3d_model(
 @app.command()
 def create_folder(
     name: Annotated[str, typer.Option("--name", help="The folder to make, such as animals or animals/arctic.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Make a folder to organize models in, printing its name. Deterministic."""
     typer.echo(lib.create_folder(name=name, workspace=workspace))
@@ -667,13 +573,7 @@ def move_folder(
     new_name: Annotated[
         str, typer.Option("--new-name", help="Its new name, after the folders it goes in, such as zoo/animals.")
     ],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Rename or move a folder with the models in it, printing its new name. Deterministic."""
     typer.echo(lib.move_folder(name=name, new_name=new_name, workspace=workspace))
@@ -682,13 +582,7 @@ def move_folder(
 @app.command()
 def delete_folder(
     name: Annotated[str, typer.Option("--name", help="The folder to delete.")],
-    workspace: Annotated[
-        Path | None,
-        typer.Option(
-            "--workspace",
-            help="The project's top-level directory, whose .modeling-3d holds the models; here when omitted.",
-        ),
-    ] = None,
+    workspace: WorkspaceOption = None,
 ) -> None:
     """Delete a folder and every model in it, printing each other file left in it. Deterministic."""
     for left in lib.delete_folder(name=name, workspace=workspace):
@@ -748,6 +642,10 @@ async def _run_model(starting: Coroutine[Any, Any, lib.ModelRun], detach: bool) 
             _print_event(event)
         result = await run.result()
     return 0 if result.status == "done" else 1
+
+
+def _parse_resume(value: str) -> bool | str:
+    return {"true": True, "false": False}.get(value.lower(), value)
 
 
 def _origin() -> str | None:

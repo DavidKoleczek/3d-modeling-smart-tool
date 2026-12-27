@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import type { DialogSize } from "@/lib/api";
-import { resizeDialog, useSettings } from "@/lib/settings";
+import { resizeDialog, useSettings } from "@/lib/stores/settings";
 import { cn } from "@/lib/utils";
 
 export const Dialog = DialogPrimitive.Root;

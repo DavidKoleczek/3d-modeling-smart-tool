@@ -114,7 +114,16 @@ def new_run(target: Path) -> list[dict[str, Any]]:
         {"kind": "steered", "text": "Whiter fur.", "data": {"steering": "queued", "origin": "claude-code:abc"}},
         user("Whiter fur."),
         assistant({"text": "Done: a polar bear."}),
-        agent("ResultMessage", {"subtype": "success", "result": "Done: a polar bear.", "is_error": False}),
+        agent(
+            "ResultMessage",
+            {
+                "subtype": "success",
+                "result": "Done: a polar bear.",
+                "is_error": False,
+                "total_cost_usd": 0.42,
+                "session_id": "session",
+            },
+        ),
         ending("finished", "done", "Done: a polar bear.", None),
     ]
 
@@ -134,9 +143,11 @@ def test_the_activity_reads_every_run_in_order_beside_the_model_s_summary(bear: 
         ("new", "tool-result", None, "Exit code 1"),
         ("new", "steered", "claude-code:abc", "Whiter fur."),
         ("new", "said", None, "Done: a polar bear."),
+        ("new", "usage", None, ""),
         ("new", "ended", None, "Done: a polar bear."),
     ]
-    old, _, failed, new, _, read, read_result, bash, bash_result, steered, _, done = activity.entries
+    old, _, failed, new, _, read, read_result, bash, bash_result, steered, _, usage, done = activity.entries
+    assert usage.data == {"cost_usd": 0.42, "session_id": "session"}
     # A run recorded before modes reads as shaping the model.
     assert old.data == {
         "mode": "shape",
@@ -185,27 +196,25 @@ def test_a_cursor_reads_only_what_came_since_never_half_a_line_and_moves_on_to_a
     assert lib.read_3d_model_activity("bear", after=moved.cursor).entries == []
 
 
-@pytest.mark.parametrize("cursor", ["gone:12", "new:twelve"])
-def test_a_cursor_into_no_run_of_the_model_names_the_fix(bear: Path, cursor: str) -> None:
-    with pytest.raises(Modeling3dError) as failure:
-        lib.read_3d_model_activity("bear", after=cursor)
+def test_missing_models_invalid_cursors_and_unknown_tool_calls_name_the_fix(
+    bear: Path, working_directory: Path
+) -> None:
+    owl = working_directory / ".modeling-3d" / "owl"
+    owl.mkdir(parents=True)
+    write_record(owl, ModelRecord(id="id-owl", name="owl", created=START))
+    assert (lib.read_3d_model_activity("owl").entries, lib.read_3d_model_activity("owl").cursor) == ([], "")
 
-    assert failure.value.reason == "bad-cursor"
-    assert repr(cursor) in str(failure.value)
-
-
-def test_a_model_that_never_ran_has_no_activity_and_an_unknown_one_names_the_models(working_directory: Path) -> None:
-    target = working_directory / ".modeling-3d" / "owl"
-    target.mkdir(parents=True)
-    write_record(target, ModelRecord(id="id-owl", name="owl", created=START))
-
-    activity = lib.read_3d_model_activity("owl")
-    with pytest.raises(Modeling3dError) as failure:
+    with pytest.raises(Modeling3dError, match="There is no model named 'fox'"):
         lib.read_3d_model_activity("fox")
-
-    assert (activity.entries, activity.cursor) == ([], "")
-    assert "There is no model named 'fox'" in str(failure.value)
-    assert "The models there: owl." in str(failure.value)
+    for cursor in ("gone:12", "new:twelve"):
+        with pytest.raises(Modeling3dError) as bad_cursor:
+            lib.read_3d_model_activity("bear", after=cursor)
+        assert bad_cursor.value.reason == "bad-cursor"
+    for run_id, call_id in (("new", "toolu_none"), ("gone", "toolu_read"), ("old", "toolu_read")):
+        with pytest.raises(Modeling3dError) as bad_call:
+            lib.read_3d_model_tool_call("bear", run_id, call_id)
+        assert bad_call.value.reason == "no-such-tool-call"
+        assert "read-3d-model-activity --name bear" in str(bad_call.value)
 
 
 def test_the_cli_prints_the_activity_as_json_reads_on_from_a_cursor_and_prints_a_tool_call(bear: Path) -> None:
@@ -242,15 +251,6 @@ def test_a_tool_call_reads_in_full_with_its_output_as_text_and_none_while_it_run
     assert (calls["toolu_bash"].output, calls["toolu_bash"].failed) == ("Exit code 1\nTraceback", True)
     assert (edited.input, edited.output, edited.failed) == (edit, "Edited.", False)
     assert (running.name, running.output) == ("Glob", None)
-
-
-@pytest.mark.parametrize(("run_id", "call_id"), [("new", "toolu_none"), ("gone", "toolu_read"), ("old", "toolu_read")])
-def test_a_tool_call_the_model_s_runs_do_not_have_names_the_fix(bear: Path, run_id: str, call_id: str) -> None:
-    with pytest.raises(Modeling3dError) as failure:
-        lib.read_3d_model_tool_call("bear", run_id, call_id)
-
-    assert failure.value.reason == "no-such-tool-call"
-    assert "read-3d-model-activity --name bear" in str(failure.value)
 
 
 def test_reasoning_shows_from_its_first_count_and_its_summary_once_done_with_left_out_reasoning_showing_nothing(
@@ -309,25 +309,6 @@ def test_a_tool_call_being_written_shows_what_it_works_on_once_that_much_is_writ
     assert [(entry.text, entry.data) for entry in composing] == [
         ("", {"id": "toolu_w", "name": "Write", "target": "", "characters": 20}),
         ("model.py", {"id": "toolu_w", "name": "Write", "target": "model.py", "characters": 9000}),
-    ]
-
-
-def test_each_turn_s_result_shows_what_its_session_has_cost_in_all(bear: Path) -> None:
-    def result(cost: float, session: str) -> dict[str, Any]:
-        return agent("ResultMessage", {"subtype": "success", "total_cost_usd": cost, "session_id": session})
-
-    write_run(bear, run_record("next", "Rounder ears."), [old_run()[0], result(0.25, "s1"), result(0.5, "s1")])
-    write_run(bear, run_record("last", "Again.", resumed=True), [old_run()[0], result(0.75, "s1"), result(0.1, "s2")])
-
-    usage = [
-        (entry.run_id, entry.data) for entry in lib.read_3d_model_activity("bear").entries if entry.kind == "usage"
-    ]
-
-    assert usage == [
-        ("next", {"cost_usd": 0.25, "session_id": "s1"}),
-        ("next", {"cost_usd": 0.5, "session_id": "s1"}),
-        ("last", {"cost_usd": 0.75, "session_id": "s1"}),
-        ("last", {"cost_usd": 0.1, "session_id": "s2"}),
     ]
 
 

@@ -10,7 +10,6 @@ import uuid
 
 from pydantic import ValidationError
 
-from modeling_3d.capabilities.app.settings import write_atomically
 from modeling_3d.schemas import (
     APP_STATE_FOLDER,
     AppPins,
@@ -21,6 +20,7 @@ from modeling_3d.schemas import (
     ReferenceEntry,
     ReferenceFolderPage,
 )
+from modeling_3d.shared.files import SKIPPED_FOLDERS, write_atomically
 
 # What the person pinned, picked, and used in the app in a models directory, in its `APP_STATE_FOLDER`.
 APP_STATE = "app.json"
@@ -36,8 +36,6 @@ USED = 50
 FOLDER_ENTRIES = 500
 # The folders a pinned folder's listing goes into at a time, so one as large as a whole drive still answers soon.
 FOLDER_VISITS = 1000
-# The folders a pinned folder's listing leaves out beside hidden ones, as a folder reference does once copied in.
-SKIPPED_FOLDERS = ("node_modules", "__pycache__")
 
 
 def app_state_path(directory: Path) -> Path:

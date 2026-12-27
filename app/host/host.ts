@@ -9,22 +9,21 @@ import {
 import { EXTENSION_ID } from "@modelcontextprotocol/ext-apps/server";
 import {
   Client,
+  SdkHttpError,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 
-import { SERVER_RESTARTING } from "../src/lib/restart";
-import { QuietPostMessageTransport } from "../src/lib/transport";
+import { RELOAD_ONCE_RESTARTED } from "../src/lib/host/restart";
+import { QuietPostMessageTransport } from "../src/lib/host/transport";
 
 const HOST = { name: "3D Modeling browser host", version: "1.0.0" };
 const VIEW_URI = "ui://modeling-3d/app";
 const SANDBOX_ATTRIBUTE = "allow-scripts allow-same-origin allow-forms";
 const PROXY_READY: McpUiSandboxProxyReadyNotification["method"] =
   "ui/notifications/sandbox-proxy-ready";
-const RESTART_CHECK_MS = 500;
-// An update is downloaded before the server ends, and installing an agent provider can wait on runs to end, so the
-// wait for the server to come back is a long one, and goes on more slowly after it.
-const RESTART_PATIENCE_MS = 10 * 60 * 1000;
-const LATE_CHECK_MS = 5000;
+// The view times each of its calls and cancels one that takes too long, so a day is only to keep the SDK from ending
+// one after its own minute.
+const CALL_TIMEOUT_MS = 86_400_000;
 
 const darkScheme = window.matchMedia("(prefers-color-scheme: dark)");
 const theme = (): McpUiTheme => (darkScheme.matches ? "dark" : "light");
@@ -33,17 +32,12 @@ const containerDimensions = () => ({
   height: window.innerHeight,
 });
 
-/** The port a page was served its sandbox on, which each run of the server picks anew. */
-function sandboxPort(page: Document): string | null {
-  const port = page
+function sandboxUrl(): URL {
+  // Each run of the server picks the sandbox's port anew, and fills it in.
+  const port = document
     .querySelector<HTMLMetaElement>('meta[name="modeling-3d-sandbox-port"]')
     ?.content.trim();
-  return port && /^\d+$/.test(port) ? port : null;
-}
-
-function sandboxUrl(): URL {
-  const port = sandboxPort(document);
-  if (!port) {
+  if (!port || !/^\d+$/.test(port)) {
     throw new Error(
       "This page was not served by `modeling-3d app`, so it has no sandbox to load the view in.",
     );
@@ -52,6 +46,62 @@ function sandboxUrl(): URL {
   return new URL(
     `${location.protocol}//${location.hostname}:${port}/sandbox.html`,
   );
+}
+
+async function connect(): Promise<Client> {
+  const client = new Client(HOST, {
+    capabilities: {
+      extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
+    },
+  });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL("/mcp", location.href)),
+  );
+  return client;
+}
+
+// Whether the view said that the server is about to end and come back as another install.
+let reloadsOnceRestarted = false;
+
+/**
+ * Sends requests over `first`, until the server was stopped and started again. It then refuses the session it does not
+ * know, having done nothing, so the request is sent again in a new one. A server of another version has another view,
+ * and one the view said would be another install has other agent providers, so the page loads again then.
+ */
+function requester(first: Client) {
+  const version = first.getServerVersion()?.version;
+  let current = Promise.resolve(first);
+  return async function send<Answer>(
+    request: (client: Client) => Promise<Answer>,
+  ): Promise<Answer> {
+    const sent = current;
+    try {
+      return await request(await sent);
+    } catch (cause) {
+      if (!(cause instanceof SdkHttpError && cause.status === 404)) {
+        throw cause;
+      }
+      // Every request on its way is refused, and the first makes the session for them all.
+      if (current === sent) {
+        const next = connect();
+        current = next;
+        next.then(
+          (client) => {
+            if (
+              reloadsOnceRestarted ||
+              client.getServerVersion()?.version !== version
+            ) {
+              location.reload();
+            }
+          },
+          () => {
+            current = sent;
+          },
+        );
+      }
+      return request(await current);
+    }
+  };
 }
 
 async function readView(
@@ -99,7 +149,8 @@ function loadSandbox(
 function createBridge(client: Client): AppBridge {
   const capabilities = client.getServerCapabilities();
   const bridge = new AppBridge(
-    client,
+    // Given a client, it would forward to that one alone.
+    null,
     HOST,
     {
       openLinks: {},
@@ -117,6 +168,21 @@ function createBridge(client: Client): AppBridge {
       },
     },
   );
+  const send = requester(client);
+  bridge.oncalltool = (params, { mcpReq }) =>
+    send((to) =>
+      to.request(
+        { method: "tools/call", params },
+        { signal: mcpReq.signal, timeout: CALL_TIMEOUT_MS },
+      ),
+    );
+  bridge.onreadresource = (params, { mcpReq }) =>
+    send((to) =>
+      to.request(
+        { method: "resources/read", params },
+        { signal: mcpReq.signal, timeout: CALL_TIMEOUT_MS },
+      ),
+    );
   bridge.onopenlink = async ({ url }) => {
     window.open(url, "_blank", "noopener,noreferrer");
     return {};
@@ -140,85 +206,19 @@ function showStatus(text: string) {
   status.hidden = false;
 }
 
-/** Which run of the server answers now, by its sandbox port, or null when none answers. */
-async function servingNow(): Promise<string | null> {
-  try {
-    const response = await fetch("/", { cache: "no-store" });
-    const page = new DOMParser().parseFromString(
-      await response.text(),
-      "text/html",
-    );
-    return response.ok ? sandboxPort(page) : null;
-  } catch {
-    return null;
-  }
-}
+async function main(): Promise<void> {
+  const client = await connect();
+  const view = await readView(client);
+  const iframe = await loadSandbox(sandboxUrl(), view.permissions);
 
-/**
- * Loads the page again on the server that follows this one, once the view says this one is about to end, as it is
- * when the Windows app updates or installs an agent provider. The view's connection is to the server that ended.
- */
-function reloadAfterRestart(iframe: HTMLIFrameElement) {
-  const served = sandboxPort(document);
-  let watching = false;
-  const watch = async () => {
-    const deadline = Date.now() + RESTART_PATIENCE_MS;
-    let ended = false;
-    let late = false;
-    for (;;) {
-      const now = await servingNow();
-      if (now !== null && (ended || now !== served)) {
-        location.reload();
-        return;
-      }
-      if (now === null && !ended) {
-        ended = true;
-        iframe.style.display = "none";
-        showStatus(
-          "3D Modeling isn't running right now. This page loads again once it is back.",
-        );
-      }
-      if (!late && Date.now() > deadline) {
-        late = true;
-        if (!ended) {
-          // It never ended, so whatever was to end it didn't happen, and the view goes on as it was.
-          watching = false;
-          return;
-        }
-        showStatus(
-          "3D Modeling didn't come back. If its setup window is gone, open it from its shortcut. This page loads again once it is back.",
-        );
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, late ? LATE_CHECK_MS : RESTART_CHECK_MS),
-      );
-    }
-  };
   window.addEventListener("message", ({ source, data }) => {
     if (
       source === iframe.contentWindow &&
-      data?.type === SERVER_RESTARTING &&
-      !watching
+      data?.type === RELOAD_ONCE_RESTARTED
     ) {
-      watching = true;
-      void watch();
+      reloadsOnceRestarted = true;
     }
   });
-}
-
-async function main(): Promise<void> {
-  const client = new Client(HOST, {
-    capabilities: {
-      extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } },
-    },
-  });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("/mcp", location.href)),
-  );
-  const view = await readView(client);
-  const iframe = await loadSandbox(sandboxUrl(), view.permissions);
-  reloadAfterRestart(iframe);
-
   const bridge = createBridge(client);
   const initialized = new Promise<void>((resolve) => {
     bridge.oninitialized = () => resolve();

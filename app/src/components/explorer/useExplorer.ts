@@ -1,14 +1,10 @@
 import { useState } from "react";
 
 import {
-  baseName,
-  folderOf,
-  foldersAbove,
-  freeName,
-  joined,
-  topmost,
-  within,
-} from "@/lib/paths";
+  deriveLayout,
+  type Editing,
+  type View,
+} from "@/components/explorer/layout";
 import {
   all,
   moved,
@@ -18,19 +14,18 @@ import {
   showing,
   toggled,
   type Selection,
-} from "@/lib/selection";
+} from "@/lib/explorer/selection";
+import type { Entry, Row } from "@/lib/explorer/tree";
 import {
-  folderTree,
-  foldersOf,
-  rowsOf,
-  type Entry,
-  type Row,
-} from "@/lib/tree";
+  baseName,
+  folderOf,
+  freeName,
+  joined,
+  topmost,
+  within,
+} from "@/lib/paths";
 
-export type View = "details" | "grid";
-
-/** The name being typed in place: an entry's new one, or that of a folder which shows before it is made. */
-export type Editing = { kind: "rename" | "new"; path: string };
+export type { Editing, View } from "@/components/explorer/layout";
 
 const NEW_FOLDER = "new-folder";
 
@@ -92,71 +87,9 @@ export function useExplorer({
     }
   }
 
-  const root = folderTree(
-    editing?.kind === "new"
-      ? [...entries, { path: editing.path, folder: true }]
-      : entries,
-    changed,
-  );
-  const folders = foldersOf(root);
-  // The folders with only folders in them, which the grid has nothing to show under.
-  const passed = new Set(
-    view === "grid"
-      ? folders
-          .filter(
-            (folder) =>
-              folder.path !== "" &&
-              folder.files.length === 0 &&
-              folder.folders.length > 0,
-          )
-          .map((folder) => folder.path)
-      : [],
-  );
-  const sections = folders
-    .filter((folder) => !passed.has(folder.path))
-    .map((folder, index, shown) => ({
-      path: folder.path,
-      files: folder.files,
-      above: foldersAbove(folder.path).map((path) => ({
-        path,
-        // The sections in a folder are one after another, so the first is the one after a section outside it.
-        own: passed.has(path) && !within(shown[index - 1]?.path ?? "", path),
-      })),
-    }));
-  const rows: Row[] =
-    view === "details"
-      ? rowsOf(root, closed)
-      : folders.flatMap((folder) => [
-          ...(folder.path === ""
-            ? []
-            : [
-                {
-                  path: folder.path,
-                  folder: true,
-                  depth: 0,
-                  open: !closed.has(folder.path),
-                },
-              ]),
-          ...(closed.has(folder.path) ? [] : folder.files).map((path) => ({
-            path,
-            folder: false,
-            depth: 0,
-            open: false,
-          })),
-        ]);
-  const order = rows.map((row) => row.path);
-  const byPath = new Map(rows.map((row) => [row.path, row]));
+  const { folders, passed, sections, rows, order, byPath, kinds, taken } =
+    deriveLayout({ entries, every, view, closed, editing, changed });
   const selection = showing(kept, order);
-  // Whether each thing there is is a folder, showing or not.
-  const kinds = new Map([
-    ...every.map((entry) => [entry.path, entry.folder] as const),
-    ...folders.map((folder) => [folder.path, true] as const),
-  ]);
-  const taken = new Set(
-    [...kinds.keys()]
-      .filter((path) => path !== editing?.path)
-      .map((path) => path.toLowerCase()),
-  );
 
   const isFixed = (path: string) =>
     [...fixed].some((file) => within(file, path));
@@ -407,3 +340,4 @@ export function useExplorer({
 }
 
 export type Explorer = ReturnType<typeof useExplorer>;
+export type ExplorerState = Explorer;

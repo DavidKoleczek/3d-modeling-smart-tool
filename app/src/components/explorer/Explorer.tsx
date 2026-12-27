@@ -6,24 +6,26 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 
-import { NameField } from "@/components/explorer/NameField";
+import {
+  DetailsRow,
+  type EntryRenderContext,
+} from "@/components/explorer/DetailsRow";
+import { DragGhost } from "@/components/explorer/DragGhost";
+import { GridSection } from "@/components/explorer/GridSection";
+import { beside, focusedOn, itemOf } from "@/components/explorer/navigation";
 import { useBox } from "@/components/explorer/useBox";
 import { useDrag } from "@/components/explorer/useDrag";
 import type { Explorer as Model } from "@/components/explorer/useExplorer";
-import { Icon } from "@/components/ui/icon";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
 } from "@/components/ui/menu";
-import { baseName, folderOf } from "@/lib/paths";
-import { boxed, only, stepped } from "@/lib/selection";
-import type { Entry, Row } from "@/lib/tree";
+import { boxed, only, stepped } from "@/lib/explorer/selection";
+import type { Entry } from "@/lib/explorer/tree";
+import { folderOf } from "@/lib/paths";
 import { cn } from "@/lib/utils";
-
-const INDENT = 16;
 
 /** How the files are drawn, each by its path. Folders are drawn the same everywhere. */
 export type Drawing = {
@@ -41,55 +43,6 @@ export type Drawing = {
    */
   menu: (entry: Entry | null) => ReactNode;
 };
-
-function itemOf(list: HTMLElement, path: string): HTMLElement | null {
-  return list.querySelector(
-    `[role="treeitem"][data-path="${CSS.escape(path)}"]`,
-  );
-}
-
-/** Whether the focus is on the entry, wherever in the list it is named. */
-function focusedOn(path: string): boolean {
-  const focused = document.activeElement;
-  return focused instanceof HTMLElement && focused.dataset.path === path;
-}
-
-/**
- * The entry above or below another as they are laid out, for the grid, where the next one in order is beside it.
- * It is the nearest line that way, and in that line whatever is closest across.
- */
-function beside(list: HTMLElement, path: string, down: boolean): string | null {
-  const from = (
-    focusedOn(path) ? document.activeElement : itemOf(list, path)
-  )?.getBoundingClientRect();
-  if (!from) {
-    return null;
-  }
-  let best: { path: string; away: number; across: number } | null = null;
-  for (const each of list.querySelectorAll<HTMLElement>('[role="treeitem"]')) {
-    const rect = each.getBoundingClientRect();
-    if (down ? rect.top < from.bottom - 1 : rect.bottom > from.top + 1) {
-      continue;
-    }
-    // By their tops, which a line's entries share, since a tall preview reaches further down than the ones beside it.
-    const away = Math.abs(rect.top - from.top);
-    const middle = from.left + from.width / 2;
-    const across =
-      middle < rect.left
-        ? rect.left - middle
-        : middle > rect.right
-          ? middle - rect.right
-          : 0;
-    if (
-      best === null ||
-      away < best.away - 1 ||
-      (Math.abs(away - best.away) <= 1 && across < best.across)
-    ) {
-      best = { path: each.dataset.path ?? "", away, across };
-    }
-  }
-  return best?.path ?? null;
-}
 
 /**
  * A file tree, as details, one line an entry, or as a grid of the files under the folder each is in, whose heading
@@ -120,7 +73,7 @@ export function Explorer({
   children?: ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const { selection, order, editing, view } = explorer;
+  const { selection, order, view } = explorer;
   const { box, start, drew } = useBox(list, (adding) => {
     const kept = adding ? selection : null;
     return (touched) => explorer.select(boxed(kept, touched));
@@ -306,233 +259,13 @@ export function Explorer({
     event.preventDefault();
   };
 
-  const nameOf = (row: Row) => {
-    const name = baseName(row.path);
-    if (editing?.path !== row.path) {
-      return (
-        <span data-name title={row.path} className="min-w-0 truncate">
-          {name}
-        </span>
-      );
-    }
-    return (
-      <NameField
-        name={name}
-        problemOf={explorer.problemOf}
-        onKeep={(typed, byKey) => {
-          const kept = explorer.keep(typed);
-          if (byKey && kept !== null) {
-            focusOn(kept);
-          }
-        }}
-        onDrop={(byKey) => {
-          explorer.drop();
-          if (byKey && editing.kind === "rename") {
-            focusOn(row.path);
-          }
-        }}
-      />
-    );
+  const context: EntryRenderContext = {
+    explorer,
+    current,
+    stop,
+    dragging,
+    onFocus: focusOn,
   };
-
-  const itemProps = (row: Row) => {
-    const selected = selection.paths.has(row.path);
-    return {
-      props: {
-        role: "treeitem",
-        "aria-selected": selected,
-        "aria-current": row.path === current || undefined,
-        "data-path": row.path,
-        tabIndex: row.path === stop ? 0 : -1,
-      },
-      selected,
-      naming: editing?.path === row.path,
-      // What was cut shows faded until it is pasted.
-      cut: explorer.isCut(row.path) && "opacity-50",
-      // The folder a drop would land in is outlined.
-      target:
-        row.folder &&
-        dragging?.into === row.path &&
-        "ring-1 ring-accent ring-inset",
-    };
-  };
-
-  const line = (row: Row) => {
-    const { props, selected, naming, cut, target } = itemProps(row);
-    const viewed = row.path === current;
-    return (
-      <div
-        key={row.path}
-        {...props}
-        aria-level={row.depth + 1}
-        aria-expanded={row.folder ? row.open : undefined}
-        style={{ paddingLeft: (row.folder ? 8 : 26) + row.depth * INDENT }}
-        className={cn(
-          "relative flex h-6.5 scroll-mt-7 items-center gap-2 rounded-sm pr-2 whitespace-nowrap -outline-offset-2",
-          selected ? "bg-accent-soft" : "hover:bg-hover",
-          cut,
-          target,
-        )}
-      >
-        {viewed && (
-          <span className="absolute inset-y-1 left-0 w-0.5 rounded-sm bg-accent" />
-        )}
-        <span
-          data-handle
-          className={cn(
-            "flex min-w-12 items-center",
-            row.folder ? "gap-1" : "gap-2",
-            naming && "flex-1",
-            viewed && "font-medium",
-          )}
-        >
-          {row.folder ? (
-            <>
-              <span data-toggle aria-hidden className="-m-1 p-1">
-                <Icon
-                  name="chevron"
-                  className={cn(
-                    "text-ink-muted transition-transform",
-                    !row.open && "-rotate-90",
-                  )}
-                />
-              </span>
-              <Icon name="folder" className="mr-0.5 text-ink-muted" />
-            </>
-          ) : (
-            draw.icon(row.path)
-          )}
-          {nameOf(row)}
-        </span>
-        {!naming && (
-          <>
-            <span className="min-w-0 flex-1" />
-            {!row.folder && draw.detail(row.path)}
-          </>
-        )}
-      </div>
-    );
-  };
-
-  /** What a folder is as a part of a heading, whether it is the one headed or one on the way to it. */
-  const part = (row: Row) => {
-    const { props, selected, naming, cut, target } = itemProps(row);
-    return {
-      props: { ...props, "aria-level": 1, "aria-label": row.path },
-      naming,
-      className: cn(
-        "flex h-7 scroll-mt-1 items-center rounded-sm -outline-offset-2",
-        selected ? "bg-accent-soft text-ink" : "hover:bg-hover",
-        cut,
-        target,
-      ),
-    };
-  };
-
-  /** A folder on the way to the one headed. Only its `own` place is its entry in the tree, and has its name typed. */
-  const crumb = (row: Row, own: boolean, first: boolean) => {
-    const { props, naming, className } = part(row);
-    return (
-      <span
-        key={row.path}
-        {...(own ? props : { "data-path": row.path, tabIndex: -1 })}
-        data-crumb
-        className={cn(className, "min-w-6 pr-px", first ? "pl-1" : "pl-0.5")}
-      >
-        <span
-          data-handle
-          className={cn("flex min-w-0 items-center", naming && own && "w-40")}
-        >
-          {first && <Icon name="folder" className="mr-1.5" />}
-          {own ? (
-            nameOf(row)
-          ) : (
-            <span title={row.path} className="min-w-0 truncate">
-              {baseName(row.path)}
-            </span>
-          )}
-          <span className={cn("shrink-0", naming && own && "pl-1.5")}>/</span>
-        </span>
-      </span>
-    );
-  };
-
-  const heading = (row: Row, section: Model["sections"][number]) => {
-    const { props, naming, className } = part(row);
-    const nested = section.above.length > 0;
-    return (
-      <div
-        role="none"
-        className="mt-1 flex h-7 mono-annotation whitespace-nowrap text-ink-muted"
-      >
-        {/* Beside the names rather than in one, since the first may be of a folder on the way. */}
-        <span
-          data-path={row.path}
-          data-crumb
-          data-toggle
-          aria-hidden
-          className="grid w-6 shrink-0 place-items-center hover:text-ink"
-        >
-          <Icon
-            name="chevron"
-            className={cn("transition-transform", !row.open && "-rotate-90")}
-          />
-        </span>
-        {section.above.map(({ path, own }, index) => {
-          const above = explorer.row(path);
-          return above ? crumb(above, own, index === 0) : null;
-        })}
-        <div
-          {...props}
-          aria-expanded={row.open}
-          className={cn(
-            className,
-            "min-w-16 flex-1 pr-2",
-            nested ? "pl-0.5" : "pl-1",
-          )}
-        >
-          <span
-            data-handle
-            className={cn(
-              "flex min-w-0 items-center gap-1.5",
-              naming && "flex-1",
-            )}
-          >
-            {!nested && <Icon name="folder" />}
-            {nameOf(row)}
-          </span>
-          {section.files.length === 0 && !naming && (
-            <span className="ml-auto shrink-0 pl-3 text-ink-faint">{none}</span>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  const tile = (row: Row) => {
-    const { props, selected, naming, cut } = itemProps(row);
-    return (
-      <div
-        key={row.path}
-        {...props}
-        aria-level={2}
-        data-handle
-        className={cn(
-          "flex min-w-0 scroll-mt-1 flex-col gap-1 rounded-md p-1 -outline-offset-2",
-          selected ? "bg-accent-soft" : "hover:bg-hover",
-          row.path === current && "ring-1 ring-accent ring-inset",
-          cut,
-        )}
-      >
-        {draw.tile(row.path)}
-        <span className="flex min-w-0 items-center gap-1 text-caption font-medium">
-          {!naming && draw.mark(row.path)}
-          {nameOf(row)}
-        </span>
-      </div>
-    );
-  };
-
   const carried = dragging?.paths ?? [];
   const one = carried.length === 1 ? explorer.row(carried[0]) : undefined;
 
@@ -559,26 +292,25 @@ export function Explorer({
       >
         {view === "details" && header}
         {view === "details"
-          ? explorer.rows.map(line)
-          : explorer.sections.map((section) => {
-              const row = explorer.row(section.path);
-              return (
-                <div key={section.path} role="none" data-folder={section.path}>
-                  {row && heading(row, section)}
-                  {(row?.open ?? true) && section.files.length > 0 && (
-                    <div
-                      role="none"
-                      className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] items-start gap-1.5 p-0.5"
-                    >
-                      {section.files.map((path) => {
-                        const file = explorer.row(path);
-                        return file ? tile(file) : null;
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+          ? explorer.rows.map((row) => (
+              <DetailsRow
+                key={row.path}
+                row={row}
+                context={context}
+                icon={draw.icon}
+                detail={draw.detail}
+              />
+            ))
+          : explorer.sections.map((section) => (
+              <GridSection
+                key={section.path}
+                section={section}
+                context={context}
+                none={none}
+                tile={draw.tile}
+                mark={draw.mark}
+              />
+            ))}
         {children}
         {box && (
           <div
@@ -589,29 +321,12 @@ export function Explorer({
         )}
       </ContextMenuTrigger>
       <ContextMenuContent>{draw.menu(menuOn)}</ContextMenuContent>
-      {carried.length > 0 &&
-        // Over everything, where nothing the tree is in can clip it.
-        createPortal(
-          <div
-            ref={(element) => drag.ghost(element)}
-            aria-hidden
-            className="pointer-events-none fixed top-0 left-0 z-50 flex h-7 max-w-56 items-center gap-2 rounded-sm border border-line bg-raised px-2 text-body whitespace-nowrap text-ink shadow-popover"
-          >
-            {one ? (
-              <>
-                {one.folder ? (
-                  <Icon name="folder" className="text-ink-muted" />
-                ) : (
-                  draw.icon(one.path)
-                )}
-                <span className="min-w-0 truncate">{baseName(one.path)}</span>
-              </>
-            ) : (
-              `${carried.length} items`
-            )}
-          </div>,
-          document.body,
-        )}
+      <DragGhost
+        count={carried.length}
+        single={one}
+        icon={draw.icon}
+        ghostRef={(element) => drag.ghost(element)}
+      />
     </ContextMenu>
   );
 }

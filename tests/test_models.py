@@ -80,25 +80,27 @@ def test_a_workspace_with_a_missing_or_empty_models_directory_lists_no_models(
     )
 
 
-def test_a_file_in_place_of_the_models_directory_names_the_fix(working_directory: Path) -> None:
-    (working_directory / ".modeling-3d").write_text("", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("setup", "given", "reason", "message"),
+    [
+        ("file-models", None, None, "is a file, not a directory of models"),
+        (None, "gone", "no-such-workspace", "is not a folder"),
+        ("file-workspace", "notes.txt", "no-such-workspace", "is not a folder"),
+    ],
+)
+def test_invalid_workspaces_are_refused_naming_the_fix(
+    working_directory: Path, setup: str | None, given: str | None, reason: str | None, message: str
+) -> None:
+    if setup == "file-models":
+        (working_directory / ".modeling-3d").write_text("", encoding="utf-8")
+    elif setup == "file-workspace":
+        (working_directory / "notes.txt").write_text("", encoding="utf-8")
 
     with pytest.raises(Modeling3dError) as failure:
-        lib.list_3d_models()
+        lib.list_3d_models(None if given is None else Path(given))
 
-    assert "is a file, not a directory of models" in str(failure.value)
-    assert "--workspace" in str(failure.value)
-
-
-@pytest.mark.parametrize("given", ["gone", "notes.txt"])
-def test_a_workspace_that_is_not_a_folder_is_refused_naming_it(working_directory: Path, given: str) -> None:
-    (working_directory / "notes.txt").write_text("", encoding="utf-8")
-
-    with pytest.raises(Modeling3dError) as failure:
-        lib.list_3d_models(Path(given))
-
-    assert failure.value.reason == "no-such-workspace"
-    assert f"{working_directory / given} is not a folder" in str(failure.value)
+    assert failure.value.reason == reason
+    assert message in str(failure.value)
     assert "--workspace" in str(failure.value)
 
 
@@ -115,9 +117,14 @@ def test_models_list_newest_first_with_their_files_and_folders_without_a_record_
     working_directory: Path,
 ) -> None:
     bear = make_model("bear", minutes=0)
+    os.utime(bear / "model.glb", (START.timestamp(), START.timestamp()))
     make_model("fox", minutes=30)
     make_model("elk", minutes=30)
     make_model("owl", minutes=None)
+    cloned = make_model("cloned", minutes=5)
+    (cloned / "runs.json").unlink()
+    make_model(".deleting-bear-0a1b2c")
+    make_model("My Bear", minutes=1)
     (bear / "renders").mkdir()
     (bear / "renders" / "side.png").write_bytes(b"png")
     (bear / "renders" / "front.png").write_bytes(b"png")
@@ -125,22 +132,27 @@ def test_models_list_newest_first_with_their_files_and_folders_without_a_record_
 
     listing = lib.list_3d_models()
 
-    assert [model.name for model in listing.models] == ["elk", "fox", "bear", "owl"]
-    first, *_, owl = listing.models
+    assert [model.name for model in listing.models] == ["elk", "fox", "My Bear", "bear", "cloned", "owl"]
+    by_name = {model.name: model for model in listing.models}
+    first = by_name["elk"]
     assert first.directory == working_directory / ".modeling-3d" / "elk"
     assert first.updated == START + timedelta(minutes=31)
     assert first.status == "done"
     assert first.last_run is not None
     assert (first.last_run.prompt, first.last_run.session_id) == ("A elk", "session-elk")
     assert (first.last_session, first.resumable) == (first.last_run, True)
-    assert listing.models[2].files == ["model.py", "model.glb", "renders/front.png", "renders/side.png"]
-    assert (owl.status, owl.last_run, owl.last_session, owl.resumable, owl.files, owl.updated) == (
+    assert by_name["bear"].files == ["model.py", "model.glb", "renders/front.png", "renders/side.png"]
+    assert by_name["bear"].built == START
+    assert (by_name["owl"].status, by_name["owl"].built, by_name["owl"].last_run, by_name["owl"].resumable) == (
         None,
         None,
         None,
         False,
-        [],
-        owl.created,
+    )
+    assert (by_name["cloned"].status, by_name["cloned"].last_run, by_name["cloned"].updated) == (
+        None,
+        None,
+        START - timedelta(days=1),
     )
     assert listing.unreadable == []
 
@@ -196,18 +208,6 @@ def test_a_follow_up_continues_the_latest_session_where_its_agent_provider_still
     assert (summary.last_run, summary.last_session, summary.resumable) == (unstarted, session, resumable)
 
 
-def test_built_is_when_the_glb_was_last_written() -> None:
-    glb = make_model("bear") / "model.glb"
-    make_model("owl", minutes=None)
-    os.utime(glb, (START.timestamp(), START.timestamp()))
-    first = {model.name: model.built for model in lib.list_3d_models().models}
-    rebuilt = START + timedelta(minutes=5)
-    os.utime(glb, (rebuilt.timestamp(), rebuilt.timestamp()))
-
-    assert first == {"bear": START, "owl": None}
-    assert lib.list_3d_models().models[0].built == rebuilt
-
-
 def test_a_run_whose_process_is_gone_lists_as_crashed_and_is_left_as_it_is() -> None:
     crashed = make_model("bear", status="running", pid=GONE_PID)
     make_model("fox", status="running", pid=os.getpid())
@@ -217,14 +217,6 @@ def test_a_run_whose_process_is_gone_lists_as_crashed_and_is_left_as_it_is() -> 
 
     assert statuses == {"bear": "crashed", "fox": "running"}
     assert (crashed / "runs.json").read_bytes() == before
-
-
-def test_a_model_cloned_without_its_runs_lists_as_never_run() -> None:
-    (make_model("bear") / "runs.json").unlink()
-
-    [summary] = lib.list_3d_models().models
-
-    assert (summary.status, summary.last_run, summary.updated) == (None, None, START - timedelta(days=1))
 
 
 def test_a_broken_record_is_named_in_unreadable_and_the_rest_still_list() -> None:
@@ -273,19 +265,6 @@ def test_viewing_models_at_once_never_fails() -> None:
 
     assert lib.list_3d_models().last_viewed in ("bear", "fox")
     assert [path.name for path in Path(".modeling-3d").iterdir() if path.suffix == ".tmp"] == []
-
-
-@pytest.mark.parametrize("name", ["fox", "Bear", "../bear", "notes"])
-def test_viewing_a_model_that_does_not_exist_names_the_ones_that_do(working_directory: Path, name: str) -> None:
-    make_model("bear")
-    (working_directory / ".modeling-3d" / "notes").mkdir()
-
-    with pytest.raises(Modeling3dError) as failure:
-        lib.view_3d_model(name)
-
-    assert f"There is no model named {name!r}" in str(failure.value)
-    assert "The models there: bear." in str(failure.value)
-    assert not (working_directory / ".modeling-3d" / ".state.json").exists()
 
 
 def test_a_removed_model_or_an_unreadable_state_reads_as_nothing_viewed(working_directory: Path) -> None:
@@ -444,7 +423,7 @@ def test_deleting_a_model_removes_all_of_it_with_what_names_it_and_leaves_the_re
 
 
 @pytest.mark.parametrize("name", ["fox", "Bear", "../bear", "notes", ".deleting-bear-0a1b2c"])
-def test_renaming_or_deleting_anything_but_a_model_by_its_exact_name_names_the_models_there(
+def test_viewing_renaming_or_deleting_anything_but_a_model_by_exact_name_is_refused(
     working_directory: Path, name: str
 ) -> None:
     root = working_directory / ".modeling-3d"
@@ -452,24 +431,16 @@ def test_renaming_or_deleting_anything_but_a_model_by_its_exact_name_names_the_m
     make_model(".deleting-bear-0a1b2c")
     (root / "notes").mkdir()
 
-    for act in (lambda: lib.rename_3d_model(name, "wolf"), lambda: lib.delete_3d_model(name)):
+    for act in (
+        lambda: lib.view_3d_model(name),
+        lambda: lib.rename_3d_model(name, "wolf"),
+        lambda: lib.delete_3d_model(name),
+    ):
         with pytest.raises(Modeling3dError) as failure:
             act()
         assert failure.value.reason == "no-such-model"
         assert "The models there: bear." in str(failure.value)
     assert sorted(path.name for path in root.iterdir()) == [".deleting-bear-0a1b2c", "bear", "notes"]
-
-
-def test_a_folder_a_delete_left_never_lists_and_one_named_by_hand_still_does() -> None:
-    make_model(".deleting-bear-0a1b2c")
-    make_model("My Bear")
-
-    listed = [model.name for model in lib.list_3d_models().models]
-    renamed = lib.rename_3d_model("My Bear", "my-bear").name
-    lib.delete_3d_model("my-bear")
-
-    assert (listed, renamed) == (["My Bear"], "my-bear")
-    assert lib.list_3d_models().models == []
 
 
 def test_a_run_working_on_a_model_refuses_a_rename_and_in_this_process_a_delete_and_a_crashed_one_neither() -> None:

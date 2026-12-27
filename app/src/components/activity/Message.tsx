@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ImageDialog, type ShownImage } from "@/components/ImageDialog";
+import { ImageDialog, type ShownImage } from "@/components/ui/image-dialog";
 import { Icon } from "@/components/ui/icon";
 import type { ActivityEntry } from "@/lib/api";
 import { useModelImage } from "@/lib/images";

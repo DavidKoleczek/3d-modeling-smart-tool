@@ -3,8 +3,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "@/components/ui/markdown";
 
 import type { ToolCall } from "@/lib/api";
-import { useToolCall } from "@/lib/calls";
-import type { Call } from "@/lib/runs";
+import { useToolCall } from "@/lib/activity/calls";
+import type { Call } from "@/lib/activity/runs";
 import { cn } from "@/lib/utils";
 
 type Section = { label: string; text: string; failed?: boolean };

@@ -1,13 +1,25 @@
 import { Icon } from "@/components/ui/icon";
 import { LoadingMark } from "@/components/ui/loading-mark";
 import type { ModelStatus } from "@/lib/api";
-import { failed, statusLabel } from "@/lib/status";
+import { failed, statusLabel } from "@/lib/models/naming";
 import { useElapsed } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-function Elapsed({ since }: { since: string }) {
+/** A live elapsed-time leaf so only this span rerenders each second while a run is working. */
+export function Elapsed({
+  since,
+  prefix,
+  className,
+}: {
+  since: string;
+  prefix?: string;
+  className?: string;
+}) {
   return (
-    <span className="mono-annotation text-ink-muted">{useElapsed(since)}</span>
+    <span className={cn("mono-annotation text-ink-muted", className)}>
+      {prefix}
+      {useElapsed(since)}
+    </span>
   );
 }
 

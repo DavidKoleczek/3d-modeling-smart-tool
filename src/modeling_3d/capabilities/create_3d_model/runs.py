@@ -11,9 +11,9 @@ import signal
 from types import FrameType
 from typing import Any, Protocol
 
+from modeling_3d.capabilities.create_3d_model.agent_setup.constants import CHECK_FAILED
+from modeling_3d.capabilities.create_3d_model.agent_setup.prompting import checked_prompt, steering
 from modeling_3d.capabilities.create_3d_model.check import check
-from modeling_3d.capabilities.create_3d_model.constants import CHECK_FAILED
-from modeling_3d.capabilities.create_3d_model.prompting import steering, template
 from modeling_3d.capabilities.create_3d_model.record import (
     EVENTS,
     GLB,
@@ -117,7 +117,7 @@ class Checking:
             self._unrecorded.append((found, data))
         else:
             self._emit(found, data)
-        return template("checked.md").format(report=found)
+        return checked_prompt(found)
 
 
 class InProcessRun:
