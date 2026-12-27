@@ -56,7 +56,7 @@ and their agents run in the workspace, so they can use the rest of the project.
 Every capability has its own skill. Read `modeling-3d <command> --help` before calling it: it
 carries the arguments, a worked invocation, the result, and the failures. Do not fill gaps
 from memory. The library source beside this file, `lib.py`, carries the signatures. The
-repository's `docs/01-library.md` and `docs/02-cli.md` carry the rest.
+repository's `docs/01-index.md`, `docs/03-library.md`, and `docs/04-cli.md` carry the rest.
 
 ## Install
 

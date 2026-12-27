@@ -83,7 +83,7 @@ uv run pytest
 They run in parallel, leaving out the slow tests, which start a process or wait out a real timeout. When a change touches the code a slow test covers, run its marker too:
 
 - `mcp_process`: the MCP adapter, `adapters/mcp.py`, the `mcp` command, and `open_app` and which tools a client sees.
-- `detached`: detached runs, in `background.py`, how `create.py` starts one, and `DetachedRun` in `runs.py`, and the app's tools that start, steer, and cancel runs.
+- `detached`: detached runs, in `background.py` and `detach.py`, how `create.py` starts one, and `DetachedRun` in `runs.py`, and the app's tools that start, steer, and cancel runs.
 - `real_timeout`: how a run, or either agent provider, times out.
 
 ```bash
@@ -137,7 +137,7 @@ uv run build-app.py
 
 #### Windows App
 
-`windows/` holds the Windows installer and app described in [docs/03-windows-app.md](docs/03-windows-app.md).
+`windows/` holds the Windows installer and app described in [docs/07-windows-app.md](docs/07-windows-app.md).
 
 Format, lint, test, and build `windows/target/release/Modeling3DSetup.exe`:
 

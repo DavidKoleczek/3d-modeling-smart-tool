@@ -5,158 +5,140 @@
 https://github.com/user-attachments/assets/f14b810a-2bac-4d3e-ab58-33be142ec987
 
 3D Modeling is a [Smart Tool](https://github.com/microsoft/amplifier-smart-tools) that creates and edits 3D models.
-Drive it from an agent like Codex or Claude Code and steer and monitor the work from the app.
+Drive it from a coding agent like Codex or Claude Code, or directly through the bundled app.
 
 ## Quickstart
 
-### Windows App
+1. Ask your agent:
 
-Download the latest executable from [Releases](https://github.com/DavidKoleczek/3d-modeling-smart-tool/releases/latest) which will install the tool, keep it updated, and give you a tray icon with useful functionality. More in [docs/03-windows-app](docs/03-windows-app.md).
+   > Go to https://github.com/DavidKoleczek/3d-modeling-smart-tool and install it.
 
+   On Windows, you can install the [desktop app](https://github.com/DavidKoleczek/3d-modeling-smart-tool/releases/latest) instead. Make sure at least one agent provider is signed in: [Codex](https://developers.openai.com/codex/auth) or [Claude](https://code.claude.com/docs/en/agent-sdk/quickstart) (see [Installation](#installation) for details).
 
-### Manual Install
+   If your agent renders [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), it also registers `modeling-3d mcp` so the app opens inline.
 
-Prerequisites:
-- [uv](https://docs.astral.sh/uv/getting-started/installation/), which the Windows app installs for you
-- At least one agent provider for building models:
-  - `claude`: `ANTHROPIC_API_KEY`, or any of its other supported modes of [authentication](https://code.claude.com/docs/en/agent-sdk/quickstart).
-  - `codex`: the [Codex CLI](https://github.com/openai/codex) signed in with ChatGPT or an API key, see [authentication](https://developers.openai.com/codex/auth).
+1. Start your agent in your project's top-level directory and ask for a model:
 
-1. Install the tool and the skill that teaches your agent to use it:
+   > Open the 3D modeling app and make a low poly brown bear like bear.png.
 
-   ```bash
-   # Choose the provider(s) you want: [all], [claude], or [codex]
-   uv tool install "modeling-3d[all] @ git+https://github.com/DavidKoleczek/3d-modeling-smart-tool"
-   npx skills add DavidKoleczek/3d-modeling-smart-tool
-   ```
+   > Rig the delivery truck so the tailgate swings down 90 degrees, then color it and add surface detail.
 
-2. Start your agent in your project's top-level directory and ask for one:
+   > Check the bear against a 2,000 triangle budget and make the ears rounder.
 
-   > Open the 3D modeling app and make a brown bear like bear.png
+## How it works
 
-The agent opens the app, in your browser or inline in hosts that render [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) and builds the model in `.modeling-3d/bear`.
+Every command works in a workspace (the top-level directory of your project) and keeps models in `.modeling-3d/`.
+A generated `.modeling-3d/.gitignore` ignores binaries, renders, and run logs while letting you opt in reproducible model sources (`model.py`, `model.json`). An optional `.modeling-3d/AGENTS.md` sets project-wide modeling guidance.
 
-1. Or run the app
-
-```bash
-modeling-3d app
-```
-
-This serves the app at the printed URL, on the workspace you opened last. The first time, pick your project's top-level folder in it, or make a new one. Everything an agent can do, you can do from there.
+- Four-stage workflow: Agents build and edit models as Blender scripts (`model.py`) in four explicit stages: `create-3d-model` (shape), `rig-3d-model` (pivots, motions, skeletons, markers), `color-3d-model` (role-based palette and color schemes), and `detail-3d-model` (grayscale surface detail). Scripts install Blender (`bpy`) automatically through `uv`, so no local Blender installation is needed.
+- Checks: `check-3d-model` measures triangle counts, draw calls, curve accuracy, buried faces, motion sweeps, palettes, and detail UVs against your budgets, with renders at your target on-screen sizes.
+- App: Inspect models in 3D, pose rigs, preview color schemes and surface detail, draw markup boxes to point at what to change, and steer or launch runs live. It runs in a browser, inline in hosts that render [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), or from the Windows system tray, and stays in sync with any agent or CLI command.
 
 ## Command line
 
+Launch the app from any directory:
+
 ```bash
-# Run the app in background at http://127.0.0.1:8788 (runs even if the shell closes)
-# bash
-nohup modeling-3d app --port 8788 > /dev/null 2>&1 &
-# Stop it on bash
-pkill -f "modeling-3d app --port 8788"
-# PowerShell
-Start-Process modeling-3d -ArgumentList "app", "--port", "8788" -WindowStyle Hidden
-# Stop it on PowerShell
-Stop-Process -Id (Get-NetTCPConnection -LocalPort 8788 -State Listen).OwningProcess
-
-# Create a 3D model in .modeling-3d/bear
-modeling-3d create-3d-model "A low poly brown bear like the image" --name bear --reference bear.png
-
-# A model within budgets, seen from 40 to 240 pixels long
-modeling-3d create-3d-model "A delivery truck" --name truck --max-triangles 2000 \
-    --max-draw-calls 2 --screen-size 40-240
-
-# Change it, in a fresh session that reads its model.py
-modeling-3d create-3d-model "Make it a polar bear" --name bear
-
-# Or continuing the session that last worked on it
-modeling-3d create-3d-model "Make the snout longer" --name bear --resume-session true
-
-# A cub that works from the bear, left running on its own
-modeling-3d create-3d-model "A cub like the bear" --name cub --detach \
-    --reference .modeling-3d/bear/model.py --reference .modeling-3d/bear/renders/front.png
-
-# Steer or stop it from another shell while it works
-modeling-3d steer-3d-model --name bear --message "Make the ears rounder"
-modeling-3d cancel-3d-model --name bear
-
-# Once the shape is right, rig it to move: the agent works out what moves, or you say
-modeling-3d rig-3d-model --name truck
-modeling-3d rig-3d-model "The tailgate swings down 90 degrees" --name truck
-
-# Then color it by role from a palette, a row for each color scheme
-modeling-3d color-3d-model --name truck
-modeling-3d color-3d-model "Add a postal scheme in reds and whites" --name truck
-
-# Then paint its surface detail, such as seams, screws, and wear, which shades every scheme
-modeling-3d detail-3d-model --name truck
-modeling-3d detail-3d-model "Mud on the wheel arches, fading up the sides" --name truck
-
-# Measure a model against its budgets, with renders at its sizes on screen; it reports and never fails
-modeling-3d check-3d-model --name bear
-modeling-3d check-3d-model --name bear --check shape
-
-# What was asked of a model, by whom, and what its agent did, in the app or anywhere else
-modeling-3d read-3d-model-activity --name bear
-
-# One of its agent's tool calls in full, by the run_id and id of its entry in the activity
-modeling-3d read-3d-model-tool-call --name bear --run 20261017-100000-ab12cd --id toolu_01
-
-# List the models in .modeling-3d, newest first, with their state, and record one as viewed last
-modeling-3d list-3d-models
-modeling-3d view-3d-model --name bear
-
-# Rename a model, its directory and what names it, or delete it for good, stopping a run on it first
-modeling-3d rename-3d-model --name bear --new-name grizzly
-modeling-3d delete-3d-model --name grizzly
-
-# Organize models in folders: a model goes in one by its name, new or renamed
-modeling-3d rename-3d-model --name truck --new-name vehicles/truck
-modeling-3d move-folder --name vehicles --new-name town/vehicles
-
-# Make an empty folder, or delete one with every model in it, leaving any other file
-modeling-3d create-folder --name animals
-modeling-3d delete-folder --name animals
-
-# Which agent providers are installed and signed in, and how
-modeling-3d list-agent-providers
-
-# Optionally, make `blender` run your installed Blender, for opening models in it
-modeling-3d add-blender-to-path
-
-# Serve the app in the browser, on the workspace opened last or the one named
+# Serve the app in your browser (reopens the last workspace, or pass --workspace <dir>)
 modeling-3d app
-modeling-3d app --workspace path/to/project
 
-# Serve the app as an MCP App; an MCP client launches this
+# Serve the app over stdio for an MCP App host (see modeling-3d mcp --help)
 modeling-3d mcp
 ```
 
-See the [CLI reference](docs/02-cli.md) for every flag and the [library reference](docs/01-library.md) for the Python surface.
+Workspace commands (default to the current directory, or pass `--workspace <dir>`):
+
+```bash
+# Build within triangle, draw call, and on-screen size budgets
+modeling-3d create-3d-model "A delivery truck" --name truck --max-triangles 2000 --max-draw-calls 2 --screen-size 40-240
+
+# Steer or cancel an active run from another shell
+modeling-3d steer-3d-model --name bear --message "Make the ears rounder"
+modeling-3d cancel-3d-model --name bear
+
+# Advance a built model through rig, color, and surface detail
+modeling-3d rig-3d-model --name truck
+modeling-3d color-3d-model --name truck
+modeling-3d detail-3d-model --name truck
+
+# Measure a model against its budgets and workflow rules
+modeling-3d check-3d-model --name truck
+
+# List models in the workspace or read a model's activity
+modeling-3d list-3d-models
+modeling-3d read-3d-model-activity --name bear
+```
+
+Run `modeling-3d -h` for every command, or `modeling-3d <command> --help` for full usage.
+Every capability except `mcp` is also available in Python through `modeling_3d.lib`.
 
 ## Installation
 
-(Optional) Install the Smart Tools skill so your agent knows about Smart Tools: `npx skills add microsoft/amplifier-smart-tools`
+### Windows app
 
-To use it as a library, from another project:
+Download [Modeling3DSetup.exe](https://github.com/DavidKoleczek/3d-modeling-smart-tool/releases/latest) to install the tool, the skill, and a tray app with automatic update checks. See [Windows app](docs/07-windows-app.md).
+
+### Manual install
+
+Prerequisites:
+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- [Node.js](https://nodejs.org/), for the `npx skills` commands
+- For model-backed capabilities, at least one agent provider:
+  - `codex`: the [Codex CLI](https://github.com/openai/codex) signed in with ChatGPT or an API key. See [authentication](https://developers.openai.com/codex/auth).
+  - `claude`: `ANTHROPIC_API_KEY`, or another supported [Claude Agent SDK authentication](https://code.claude.com/docs/en/agent-sdk/quickstart) method.
+
+Building models needs no local Blender installation. Listing, organizing, mesh checks, and serving the app need no agent provider.
+
+Install the Agent Skill and the CLI:
+
+```bash
+# Install the Agent Skill so your coding agent knows how to use it
+npx skills add DavidKoleczek/3d-modeling-smart-tool
+
+# Install the CLI with both agent providers (or [codex], [claude], or no extra)
+uv tool install "modeling-3d[all] @ git+https://github.com/DavidKoleczek/3d-modeling-smart-tool"
+
+# Check provider installation and sign-in status
+modeling-3d list-agent-providers
+```
+
+If your agent renders [MCP Apps](https://github.com/modelcontextprotocol/ext-apps), register `modeling-3d mcp` as an MCP server (`modeling-3d mcp --help` has the configuration).
+Optionally install the Smart Tools skill so your agent knows about Smart Tools: `npx skills add microsoft/amplifier-smart-tools`.
+
+### Python library
 
 ```bash
 uv add "modeling-3d[all] @ git+https://github.com/DavidKoleczek/3d-modeling-smart-tool"
 ```
 
-The Windows app offers its own updates from the tray, and is uninstalled from Windows' installed apps. Otherwise, to update:
+### Update and uninstall
+
+The Windows app updates from its tray icon or settings, and uninstalls from Windows installed apps. Otherwise:
 
 ```bash
-npx skills update   # add -g for global installs
+# Update
+npx skills update modeling-3d   # add -g for global installs
 uv tool upgrade modeling-3d
-```
 
-To uninstall:
-
-```bash
+# Uninstall
 npx skills remove modeling-3d   # add -g for global installs
 uv tool uninstall modeling-3d
 claude mcp remove modeling-3d   # or: codex mcp remove modeling-3d
 ```
 
+## Documentation
+
+- [Documentation index](docs/01-index.md): All guides, feature pages, and references.
+- [Getting started](docs/02-getting-started.md): Walkthrough from install to your first 3D model.
+- [CLI overview](docs/04-cli.md): Flags, exit codes, and full command directory.
+- [Library overview](docs/03-library.md): Python API conventions and function directory.
+- [Windows app](docs/07-windows-app.md): Desktop installer, tray icon, and updates.
+
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for details on how to set up your development environment.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and test commands.
+
+## License
+
+[MIT](LICENSE).
