@@ -1,3 +1,4 @@
+import { NotRunning } from "@/components/layout/NotRunning";
 import { AppMark, Wordmark } from "@/components/layout/Wordmark";
 import { WorkspacePicker } from "@/components/layout/WorkspacePicker";
 import { SettingsMenu } from "@/components/settings/SettingsMenu";
@@ -24,6 +25,7 @@ export function FirstStep({ fullscreen }: { fullscreen: boolean }) {
           </h1>
         )}
         <span className="flex-1" />
+        <NotRunning compact={breakpoint === "narrow"} />
         <SettingsMenu />
       </header>
       <main className="flex min-h-0 flex-1 justify-center overflow-y-auto px-4 py-8">

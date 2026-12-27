@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 
+import { NotRunning } from "@/components/layout/NotRunning";
 import { AppMark, Wordmark } from "@/components/layout/Wordmark";
 import { WorkspacePicker } from "@/components/layout/WorkspacePicker";
 import type { Picker } from "@/components/models/ModelList";
@@ -161,6 +162,7 @@ export function TopBar({
       <span className="flex-1" />
       {breakpoint === "wide" && center}
       {breakpoint === "wide" && <span className="flex-1" />}
+      <NotRunning compact={breakpoint === "narrow"} />
       {breakpoint === "narrow" && (
         <Segmented
           label="Show"

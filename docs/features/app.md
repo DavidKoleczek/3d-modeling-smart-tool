@@ -8,7 +8,7 @@ The 3D Modeling app provides a workspace model explorer, interactive 3D viewport
 - MCP App over stdio (`modeling-3d mcp` or `run_stdio()`): Exposes the MCP server on stdin and stdout for MCP clients. Hosts that render MCP Apps display the view inline; other hosts can call `open_app` to launch the browser host and receive its URL.
 - Windows app: Serves the browser host from the system tray. See [Windows app](../07-windows-app.md).
 - Multiple transports can share one `AppServer` instance and state.
-- If the server temporarily stops answering, the browser view reports it once, stays open for inspection, queues workspace reads and local UI actions until the server responds on the same port again (refusing model mutations while disconnected), and reloads automatically if the returning server runs a different version of the tool.
+- If the server temporarily stops answering, the browser view reports it once and in the top bar for as long as it lasts, stays open for inspection, queues workspace reads and local UI actions until the server responds on the same port again (refusing model mutations while disconnected), and reloads automatically if the returning server runs a different version of the tool.
 
 ## Workspaces in the app
 
