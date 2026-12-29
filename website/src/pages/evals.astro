@@ -1,7 +1,13 @@
 ---
 import Icon from "../components/Icon.astro";
 import Layout from "../layouts/Layout.astro";
-import { SITE_NAME } from "../lib/site";
+import {
+  EVALS_SEO_DESCRIPTION,
+  EVALS_SEO_TITLE,
+  REPO_URL,
+  SITE_NAME,
+  absoluteUrl,
+} from "../lib/site";
 import {
   formatCount,
   formatDuration,
@@ -12,13 +18,56 @@ import {
 
 const tasks = loadEvalTasks();
 const defaultTaskId = tasks.find((task) => task.runs.length > 0)?.id ?? tasks[0]?.id ?? "";
+const evalsUrl = absoluteUrl("evals/", Astro.site);
+const siteUrl = absoluteUrl("", Astro.site);
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      "@id": `${evalsUrl}#page`,
+      name: EVALS_SEO_TITLE,
+      description: EVALS_SEO_DESCRIPTION,
+      url: evalsUrl,
+      isPartOf: {
+        "@type": "WebSite",
+        name: SITE_NAME,
+        url: siteUrl,
+      },
+      inLanguage: "en-US",
+    },
+    {
+      "@type": "Dataset",
+      "@id": `${evalsUrl}#dataset`,
+      name: "3D Modeling Coding Agent Evaluations",
+      description: EVALS_SEO_DESCRIPTION,
+      url: evalsUrl,
+      license: "https://opensource.org/licenses/MIT",
+      creator: {
+        "@type": "Person",
+        name: "David Koleczek",
+        url: "https://github.com/DavidKoleczek",
+      },
+      sameAs: [REPO_URL],
+      keywords: [
+        "3D modeling",
+        "Blender",
+        "coding agent evaluations",
+        "GLB",
+        "AI 3D generation",
+      ],
+    },
+  ],
+};
 ---
 
 <Layout
-  title={`Evaluations · ${SITE_NAME}`}
-  description="3D Modeling evaluations comparing studio renders and interactive 3D models across coding agents."
+  title={EVALS_SEO_TITLE}
+  description={EVALS_SEO_DESCRIPTION}
   active="evals"
   stackedFooter={false}
+  jsonLd={jsonLd}
 >
   <section class="evals-page" aria-label="Evaluation results">
     <div class="container">

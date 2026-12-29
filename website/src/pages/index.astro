@@ -3,10 +3,94 @@ import Layout from "../layouts/Layout.astro";
 import Hero from "../components/Hero.astro";
 import AppShowcase from "../components/AppShowcase.astro";
 import EvalsShowcase from "../components/EvalsShowcase.astro";
-import { SITE_NAME, SITE_TAGLINE } from "../lib/site";
+import {
+  AMPLIFIER_SMART_TOOLS_URL,
+  DEMO_VIDEO_URL,
+  DOCS_URL,
+  RELEASES_URL,
+  REPO_URL,
+  SEO_DESCRIPTION,
+  SEO_TITLE,
+  SITE_NAME,
+  absoluteUrl,
+} from "../lib/site";
+
+const siteUrl = absoluteUrl("", Astro.site);
+const ogImageUrl = absoluteUrl("og-image.png", Astro.site);
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}#website`,
+      name: SITE_NAME,
+      url: siteUrl,
+      description: SEO_DESCRIPTION,
+      inLanguage: "en-US",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${siteUrl}#software`,
+      name: SITE_NAME,
+      alternateName: "3D Modeling Smart Tool",
+      description: SEO_DESCRIPTION,
+      url: siteUrl,
+      image: ogImageUrl,
+      applicationCategory: "DesignApplication",
+      applicationSubCategory: "3D Modeling",
+      operatingSystem: "Windows, macOS, Linux",
+      license: "https://opensource.org/licenses/MIT",
+      isAccessibleForFree: true,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+      downloadUrl: RELEASES_URL,
+      softwareHelp: DOCS_URL,
+      sameAs: [REPO_URL],
+      author: {
+        "@type": "Person",
+        name: "David Koleczek",
+        url: "https://github.com/DavidKoleczek",
+      },
+      isPartOf: {
+        "@type": "WebSite",
+        name: "Amplifier Smart Tools",
+        url: AMPLIFIER_SMART_TOOLS_URL,
+      },
+      featureList: [
+        "Four-stage 3D workflow: shape, rigging, role-based palettes, and surface detail",
+        "Reproducible Blender Python scripts (model.py) using bpy via uv with no local Blender install required",
+        "Automated checks for triangle budgets, draw calls, curve accuracy, buried faces, motion sweeps, palettes, and detail UVs",
+        "Interactive 3D viewer, rig posing, markup box feedback, and live agent steering in browser, MCP App, or Windows tray",
+        "Python library (modeling_3d.lib) and CLI (modeling-3d) with Codex and Claude agent provider support",
+      ],
+    },
+    {
+      "@type": "VideoObject",
+      "@id": `${siteUrl}#demo-video`,
+      name: "3D Modeling Workspace Demo",
+      description:
+        "Walkthrough of creating, inspecting, and refining a 3D model live in the 3D Modeling app.",
+      thumbnailUrl: [ogImageUrl],
+      contentUrl: DEMO_VIDEO_URL,
+      uploadDate: "2026-12-29T00:00:00Z",
+      encodingFormat: "video/mp4",
+      inLanguage: "en-US",
+    },
+  ],
+};
 ---
 
-<Layout title={SITE_NAME} description={SITE_TAGLINE} active="home" stackedFooter={true}>
+<Layout
+  title={SEO_TITLE}
+  description={SEO_DESCRIPTION}
+  active="home"
+  stackedFooter={true}
+  jsonLd={jsonLd}
+>
   <Hero />
   <AppShowcase />
   <EvalsShowcase />
