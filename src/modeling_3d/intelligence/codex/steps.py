@@ -105,10 +105,18 @@ def _usage(data: dict[str, Any]) -> list[AgentStep]:
     """What the session has used in all, counting a resumed session's earlier runs."""
     usage = data.get("tokenUsage")
     total = usage.get("total") if isinstance(usage, dict) else None
-    tokens = total.get("totalTokens") if isinstance(total, dict) else None
+    if not isinstance(total, dict):
+        return []
+    tokens = total.get("totalTokens")
     if not isinstance(tokens, int) or isinstance(tokens, bool):
         return []
-    return [AgentStep(kind="usage", data={"tokens": tokens, "session_id": data.get("threadId")})]
+    counts = {
+        "tokens": tokens,
+        "input_tokens": total.get("inputTokens"),
+        "cached_input_tokens": total.get("cachedInputTokens"),
+        "output_tokens": total.get("outputTokens"),
+    }
+    return [AgentStep(kind="usage", data={**counts, "session_id": data.get("threadId")})]
 
 
 def _name(item: dict[str, Any]) -> str:

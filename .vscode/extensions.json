@@ -4,6 +4,7 @@
         "astral-sh.ty",
         "esbenp.prettier-vscode",
         "dbaeumer.vscode-eslint",
+        "astro-build.astro-vscode",
         "bradlc.vscode-tailwindcss",
         "rust-lang.rust-analyzer",
         "vadimcn.vscode-lldb"

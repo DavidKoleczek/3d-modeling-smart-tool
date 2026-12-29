@@ -1,65 +1,50 @@
 # Windows app
 
-`Modeling3DSetup.exe` installs the tool on Windows and adds an app that serves the [app](features/app.md) from the tray and opens it in the browser. Everything is installed for the current user, so Windows does not ask for an administrator.
+`Modeling3DSetup.exe` installs 3D Modeling for the current user (no administrator privileges required) and adds a tray app that serves the [app](features/app.md) in your browser.
 
 ## Install
 
-Download [Modeling3DSetup.exe](https://github.com/DavidKoleczek/3d-modeling-smart-tool/releases/latest/download/Modeling3DSetup.exe) and open it. The exe is not signed, so Windows warns first: choose More info, then Run anyway.
+Download [Modeling3DSetup.exe](https://github.com/DavidKoleczek/3d-modeling-smart-tool/releases/latest/download/Modeling3DSetup.exe) and run it. Because the executable is unsigned, Windows SmartScreen prompts first: select More info, then Run anyway.
 
-Setup asks for:
+Setup lets you configure:
 
-- First workspace: `Documents\3D Models` by default. Browse picks an existing folder, or leave it empty to pick one in the app. Not asked when the app has workspaces already (uninstalling keeps them).
-- Agent providers: Claude, Codex, or both (both selected by default). Each ships its own runtime, so Claude Code and the Codex CLI do not need to be installed separately. The other provider can be installed later from the app's settings.
-- Desktop shortcut, Start menu shortcut, and Start when I sign in.
-- Agent Skill: Installed with the [skills CLI](https://github.com/vercel-labs/skills) in `~\.agents\skills` and linked or copied for each detected agent ticked. If Node.js is absent or too old, setup downloads a verified Node.js binary from nodejs.org (checked against the SHA-256 built into the exe) and deletes it once installation finishes.
+- First workspace (defaults to `Documents\3D Models`; skipped if workspaces already exist)
+- Agent providers (`claude`, `codex`, or both; either can be added later from app settings)
+- Desktop shortcut, Start menu shortcut, and Start when I sign in
+- Agent Skill installation via the [skills CLI](https://github.com/vercel-labs/skills) into `~\.agents\skills`, linked or copied for selected agents (downloads a SHA-256 verified Node.js binary temporarily if Node.js is missing or outdated)
 
-Setup installs:
+Setup installs [uv](https://docs.astral.sh/uv/getting-started/installation/) if missing, runs `uv tool install` with the chosen providers to put `modeling-3d` on `PATH` (replacing any manual install), and checks sign-in status for each installed provider. Re-running the installer modifies the existing installation.
 
-1. [uv](https://docs.astral.sh/uv/getting-started/installation/) when missing, adding it to `PATH`.
-1. The tool via `uv tool install` with the chosen agent providers, putting `modeling-3d` on `PATH` and replacing any manual install.
-1. The first workspace, Agent Skill, shortcuts, and Windows installed apps entry.
+Active processes using the tool (running builds, `modeling-3d mcp`, or CLI commands) must stop before installing, updating, or uninstalling. Setup lists them and offers to wait or stop them (stopped runs stay resumable).
 
-Last, setup checks whether each installed provider is signed in, linking to the [Quickstart](../README.md#quickstart) for sign-in steps. Both providers read existing Claude Code and Codex credentials from the user folder. Opening the exe again shows what is installed and reinstalls with whatever is chosen then.
+## Tray app
 
-The tool cannot be replaced or removed while something runs from it, such as a run building a model, an agent session's `modeling-3d mcp`, or a CLI command. Setup and updates list what is running and offer to wait or stop them (stopped runs remain resumable).
+Launching 3D Modeling starts the server in the background, opens it in your browser, and places an icon in the system tray. Closing the browser tab leaves the server running; launching again reopens the browser.
 
-## Tray
+The server binds `http://127.0.0.1:8788` (or a remembered free port if 8788 is taken). On first launch it opens the initial workspace; afterward it reopens the last workspace.
 
-Opening 3D Modeling serves the app in the background, opens it in the browser, and puts its icon in the tray. Opening it again only opens the browser; closing the browser tab does not stop the server.
+Clicking the tray icon opens the app. Its menu provides Open, Start when I sign in (starts in the background without opening a browser), Check for updates, and Quit (stops the server while detached model runs continue).
 
-It serves at `http://127.0.0.1:8788`, or at a free port (which is remembered) when another program holds that port. The first time, it opens on the workspace setup created; afterward, on the last opened workspace.
-
-Clicking the icon opens the app. Its menu has:
-
-- Open
-- Start when I sign in: Starts the app with Windows without opening the browser.
-- Check for updates
-- Quit: Stops serving the app. Runs started from it keep going.
-
-When started from the tray, the app's settings menu also shows the version and updates, Start when I sign in, the agents the skill is installed for, and Install beside any missing agent provider. Installing a provider opens a setup window, restarts the app, and reloads the browser page automatically once the app is back.
+When launched from the tray, the app's settings menu also manages updates, startup on sign-in, Agent Skill targets, and installing any missing agent provider.
 
 ## Updates
 
-The app checks GitHub for the latest release when it starts and once a day, sending only its name and version. A newer release adds a dot to the tray icon and offers the update in the tray menu and app settings without popping up a dialog.
+The tray app checks GitHub Releases on startup and once per day, sending only its name and version. When a newer release exists, a dot appears on the tray icon and an update option is shown in the tray menu and app settings.
 
-Updating downloads the new `Modeling3DSetup.exe`, verifies it against the SHA-256 GitHub publishes for it, installs over the existing setup (updating the tool and skill), and restarts the app.
-
-Because the tool's version is bundled with the app, `uv tool upgrade` finds nothing to upgrade.
+Updating downloads the new `Modeling3DSetup.exe`, verifies its SHA-256 against the GitHub release digest, installs over the existing setup, and restarts the app. Because the package wheel is bundled with the installer, `uv tool upgrade` does not update Windows app installs.
 
 ## Files and registry
 
-- `%LOCALAPPDATA%\Programs\3D Modeling\Modeling3D.exe`: The app (the same exe as setup).
-- `%LOCALAPPDATA%\3D Modeling`: The bundled wheel, downloaded updates, setup WebView data, and skill install metadata.
-- `%APPDATA%\modeling-3d\windows-app.json`: The app's port and initial workspace, beside the tool's settings.
-- `~\.agents\skills\modeling-3d`: The Agent Skill, plus links or copies in each chosen agent's skills folder.
-- `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Modeling3D`: Registers the app in Windows installed apps.
-- `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Modeling3D`: Present only while Start when I sign in is enabled.
+- `%LOCALAPPDATA%\Programs\3D Modeling\Modeling3D.exe`: Installed app executable
+- `%LOCALAPPDATA%\3D Modeling`: Bundled wheel, downloaded updates, WebView data, and skill install state
+- `%APPDATA%\modeling-3d\windows-app.json`: Remembered port and initial workspace
+- `~\.agents\skills\modeling-3d`: Installed Agent Skill and agent links or copies
+- `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Modeling3D`: Windows installed apps registration
+- `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`Modeling3D`): Present while Start when I sign in is enabled
 
 ## Uninstall
 
-Uninstall 3D Modeling from Windows installed apps. This removes the app, the tool, the Agent Skill, shortcuts, and registry entries.
-
-It keeps your workspaces and models, `%APPDATA%\modeling-3d`, `%LOCALAPPDATA%\modeling-3d`, provider sign-ins, and `uv` with its Python installations.
+Uninstall 3D Modeling from Windows installed apps to remove the app, CLI, Agent Skill, shortcuts, and registry entries. Workspaces, models, `%APPDATA%\modeling-3d`, `%LOCALAPPDATA%\modeling-3d`, provider sign-ins, and `uv` are kept.
 
 ## Command line
 
@@ -69,8 +54,8 @@ Modeling3DSetup.exe --install [--workspace <dir>] [--agent-provider claude|codex
 Modeling3DSetup.exe --uninstall [--quiet]
 ```
 
-- `--install`: Installs non-interactively with the given options. Omitted shortcuts are not created. Both agent providers are installed unless `--agent-provider` is passed. `--workspace` sets the first workspace only when the app has none yet. Updates the Agent Skill where already installed, and does not install it otherwise. Prints provider sign-in status.
-- `--uninstall`: Asks before stopping running processes unless `--quiet` is passed.
-- `--install` and `--uninstall --quiet` fail while anything runs from the tool and list the active processes.
+- `--install`: Non-interactive install. Installs both providers unless `--agent-provider` is given, creates only specified shortcuts, sets `--workspace` only when no workspace exists yet, updates already-installed skills, and prints provider sign-in status.
+- `--uninstall`: Prompts before stopping running processes unless `--quiet` is passed.
+- `--install` and `--uninstall --quiet` exit with a list of active processes if the tool is in use.
 
-In PowerShell, append `| Out-Host` to wait for the exe and display its output.
+In PowerShell, append `| Out-Host` to wait for exit and view output.

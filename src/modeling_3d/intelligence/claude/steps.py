@@ -95,12 +95,32 @@ def _composing(data: dict[str, Any], workspace: Path) -> AgentStep:
 
 
 def _usage(data: dict[str, Any]) -> list[AgentStep]:
-    """What the session has cost in all, as Claude Code reports at the end of each turn, counting a resumed session's
-    earlier runs."""
+    """What the session has cost and used in all, as Claude Code reports at the end of each turn, counting a resumed
+    session's earlier runs."""
     cost = data.get("total_cost_usd")
     if not isinstance(cost, int | float) or isinstance(cost, bool):
         return []
-    return [AgentStep(kind="usage", data={"cost_usd": cost, "session_id": data.get("session_id")})]
+    tokens = _tokens(data.get("model_usage"))
+    return [AgentStep(kind="usage", data={"cost_usd": cost, **tokens, "session_id": data.get("session_id")})]
+
+
+def _tokens(model_usage: Any) -> dict[str, int]:
+    """The session's tokens over every model it used, as its cost counts them; nothing when they are not reported.
+
+    Claude Code counts input read from the cache, and written to it, apart from the rest of the input.
+    """
+    if not isinstance(model_usage, dict) or not model_usage:
+        return {}
+
+    def total(count: str) -> int:
+        return sum(model.get(count, 0) for model in model_usage.values())
+
+    cached = total("cacheReadInputTokens")
+    return {
+        "input_tokens": total("inputTokens") + total("cacheCreationInputTokens") + cached,
+        "cached_input_tokens": cached,
+        "output_tokens": total("outputTokens"),
+    }
 
 
 def _starts_reasoning(data: dict[str, Any]) -> bool:

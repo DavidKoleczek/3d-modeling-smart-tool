@@ -57,9 +57,10 @@ and `data`:
 - `tool-result`: the end of the call with the same `id`; `failed` says whether it failed, with the
   first line of why in `text`. A call with no result yet is still running.
 - `usage`: at the end of each turn, what the agent's session has used in all so far, with its
-  `session_id`: `cost_usd` on claude, `tokens` on codex, which reports no cost. A resumed
-  session's total includes its earlier runs, so the latest of each session, summed across
-  sessions, is what the model has used.
+  `session_id`: `cost_usd` on claude, `tokens` on codex, which reports no cost, and on both
+  `input_tokens`, of which `cached_input_tokens` were read from the cache, and `output_tokens`,
+  with reasoning. A resumed session's total includes its earlier runs, so the latest of each
+  session, summed across sessions, is what the model has used.
 - `steered`: a steering message as delivered, or with `error` when it was not.
 - `checked`: the report of the check the run sent its agent as it finished, in `text`, with
   `report` where it is kept, or the `error` that stopped it.

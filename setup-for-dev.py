@@ -3,13 +3,17 @@ Cross-platform script to set up a development environment for the project.
 It assumes that you have installed all the prerequisites listed in CONTRIBUTING.md.
 """
 
+import argparse
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import tomllib
 
-REFERENCE_ROOT = Path(__file__).parent / "reference"
+REPO_ROOT = Path(__file__).parent
+REFERENCE_ROOT = REPO_ROOT / "reference"
+WEBSITE_BRANCH = "website"
+WEBSITE_WORKTREE = REPO_ROOT / "site"
 REFERENCES = [
     "https://github.com/microsoft/amplifier-smart-tools",
     "https://github.com/openai/codex",
@@ -103,15 +107,55 @@ def fetch_windows_crates() -> None:
     subprocess.run([cargo, "fetch", "--locked"], cwd=WINDOWS_LOCK.parent, check=True)
 
 
+def setup_website_worktree() -> None:
+    """Mount the orphan `website` branch at `site/` and install its dependencies when pnpm is present."""
+    if not WEBSITE_WORKTREE.exists():
+        has_branch = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{WEBSITE_BRANCH}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+        )
+        if has_branch.returncode != 0:
+            fetched = subprocess.run(
+                ["git", "fetch", "origin", f"{WEBSITE_BRANCH}:{WEBSITE_BRANCH}"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+            )
+            if fetched.returncode != 0:
+                print(f"Branch `{WEBSITE_BRANCH}` not found locally or on origin; skipping `site/` worktree.")
+                return
+        subprocess.run(["git", "worktree", "add", str(WEBSITE_WORKTREE), WEBSITE_BRANCH], cwd=REPO_ROOT, check=True)
+
+    website_dir = WEBSITE_WORKTREE / "website"
+    if not (website_dir / "package.json").is_file():
+        return
+    pnpm = shutil.which("pnpm")
+    if pnpm is None:
+        print("pnpm not found; skipping the website's dependencies. Install Node 22+ and pnpm to build the website.")
+        return
+    subprocess.run([pnpm, "--dir", str(website_dir), "install", "--frozen-lockfile"], check=True)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Set up the development environment.")
+    parser.add_argument(
+        "--no-website",
+        action="store_true",
+        help="Skip mounting the `website` branch worktree at `site/` and installing its dependencies.",
+    )
+    args = parser.parse_args()
+
     run("uv --version")
     run("prek --version")
     run("uv sync --frozen --all-extras --all-groups")
-    run("prek install")
+    # Allow missing precommit config so commits inside the `site/` worktree work without error.
+    run("prek install --allow-missing-config")
     clone_or_update_references()
     clone_crate_references()
     install_app_dependencies()
     fetch_windows_crates()
+    if not args.no_website:
+        setup_website_worktree()
 
 
 if __name__ == "__main__":

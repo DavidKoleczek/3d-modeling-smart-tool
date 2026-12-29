@@ -3,6 +3,7 @@ plans/
 temp/
 .modeling-3d/
 .env
+site/
 
 # From https://github.com/github/gitignore/blob/main/Python.gitignore
 # Byte-compiled / optimized / DLL files

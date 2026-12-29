@@ -1,73 +1,35 @@
 # Workspaces
 
-Every capability that creates, inspects, or organizes 3D models operates in a workspace: the top-level directory of a user's project.
+Commands that create, inspect, or organize models operate on a workspace: the top-level directory of a project. All workspace models and tool state live under `<workspace>/.modeling-3d/`.
 
-## Directory layout
+- Omitting `--workspace` (or `workspace` in Python) defaults to the current working directory. The browser app defaults to the last opened workspace.
+- Passing `<workspace>/.modeling-3d` resolves to `<workspace>`.
+- Listing or opening a workspace without `.modeling-3d/` returns empty results and writes nothing.
 
-3D Modeling stores all project models and workspace tool state in `.modeling-3d/` at the workspace root:
-
-```text
-<workspace>/
-  .modeling-3d/
-    .gitignore
-    AGENTS.md
-    .state.json
-    .app-state/
-      app.json
-      steps.json
-      pins/
-    bear/
-      model.json
-      runs.json
-      model.py
-      model.glb
-      model-detail.png
-      renders/
-      references/
-      checks/
-      sessions/
-      runs/
-    animals/
-      fox/
-```
-
-- Passing a path to `.modeling-3d` itself resolves to its parent workspace.
-- When `workspace` is omitted, CLI commands and library functions default to the current working directory. The browser app defaults to the last opened workspace that still exists.
-- A workspace path that is not a directory fails with reason `no-such-workspace`.
-- A workspace without `.modeling-3d/` lists as empty. Listing or opening a workspace writes nothing in it.
-
-See [Storage](../06-storage.md) for every file stored inside `.modeling-3d/` and in user config, state, and temp directories.
+See [Storage](../06-storage.md) for the full directory layout and user config paths.
 
 ## Git and `.gitignore`
 
-When the tool creates `.modeling-3d/` (or finds only hidden files in it), it writes a `.modeling-3d/.gitignore` that ignores everything except:
+When `.modeling-3d/` is initialized, 3D Modeling writes a `.modeling-3d/.gitignore` that ignores everything except `.gitignore`, `AGENTS.md`, and source files (`model.json`, `model.py`, `validate.py`, `README.md`) for opted-in models.
 
-- `.gitignore` and `AGENTS.md`
-- `model.json`, `model.py`, `validate.py`, and `README.md` for opted-in models
-
-Opt a model into git by adding a negation line such as `!/bear/` (or `!/animals/bear/` for a model in a folder; creating a folder adds the parent lines it needs). Generated binaries (`model.glb`), renders, references, checks, `runs.json`, and `sessions/` stay ignored so projects commit only reproducible model sources. A cloned model without `runs.json` loads normally with an empty run history.
+Opt a model into git by adding a negation line such as `!/bear/` or `!/animals/bear/` (creating a folder adds the parent lines it needs). Generated binaries (`model.glb`), renders, references, checks, `runs.json`, and session logs stay ignored so repositories commit only reproducible sources.
 
 ## Project guidance (`AGENTS.md`)
 
-Place project-wide modeling conventions (style, scale, palette roles, color schemes, rig conventions, detail density) in `.modeling-3d/AGENTS.md`. Because agent providers do not auto-load `AGENTS.md` from subdirectories, fresh sessions are explicitly told to read it before starting. The request prompt takes precedence over project guidance, and tool workflow instructions still apply.
+Add project-wide modeling conventions (art style, scale, palette roles, color schemes, rig rules, detail density) in `.modeling-3d/AGENTS.md`. Fresh agent sessions are told to read it before starting, with request prompts taking precedence.
 
-## Model and folder naming
+## Naming rules
 
-- Models and folders are addressed by their path inside `.modeling-3d/` with forward slashes, such as `bear` or `animals/bear`.
-- Each path segment must match `^[A-Za-z0-9][A-Za-z0-9._-]*$` (letters, digits, `.`, `_`, `-`, starting with a letter or digit). Invalid names raise `invalid-name`.
+- Models and folders are addressed by forward-slash paths inside `.modeling-3d/` (for example `bear` or `animals/bear`).
+- Each path segment starts with a letter or digit and may contain letters, digits, `.`, `_`, and `-`.
 - Hidden directories (starting with `.`), `node_modules`, and `__pycache__` are ignored.
-- Name collisions are checked case-insensitively (`name-in-use`). Deterministic read, check, rename, and delete operations require exact casing on disk; model-backed stages (`create`, `rig`, `color`, `detail`) match existing model names case-insensitively.
+- Collisions are checked case-insensitively. Deterministic read, check, rename, and delete operations require exact on-disk casing; model-backed stages match existing model names case-insensitively.
 
-## Building models and Blender on PATH
+## Blender builds and `add-blender-to-path`
 
-Generated `model.py` scripts declare `bpy` (`BPY_REQUIREMENT` in `modeling_3d.schemas`) as a PEP 723 inline script dependency and execute with `uv run --script`, so no local Blender installation is required to build or check models. Building supports Windows, Linux x64, and macOS on Apple silicon.
+Generated `model.py` scripts declare `bpy` as a PEP 723 inline script dependency and run via `uv run --script`, so building and checking models need no local Blender install (supported on Windows, Linux x64, and macOS Apple silicon).
 
-To open and inspect models in a locally installed Blender from the command line, `add-blender-to-path` makes `blender` available in newly opened terminals:
-
-- If `blender` is already on `PATH` and no path is given, nothing changes.
-- On Windows, adds Blender's folder to the user `PATH` in the registry.
-- On macOS and Linux, symlinks `~/.local/bin/blender`.
-- When `blender_path` is omitted, searches standard installation locations for the newest installed Blender.
+To open models in a locally installed Blender from new terminals, `add-blender-to-path` adds `blender` to your user `PATH` (registry on Windows, symlink in `~/.local/bin/blender` on macOS and Linux). When no path is given, it finds the newest standard installation and does nothing if `blender` is already on `PATH`.
 
 ## Python API
 
@@ -77,8 +39,7 @@ In `modeling_3d.lib`:
 def add_blender_to_path(blender_path: Path | None = None) -> BlenderOnPath: ...
 ```
 
-- `blender_path`: Path to the Blender executable or its containing directory; auto-detected when omitted.
-- Returns `BlenderOnPath` (`executable`, `changed`, `message`). Raises `Modeling3dError` if no installed Blender is found.
+Returns `BlenderOnPath` (`executable`, `changed`, `message`).
 
 ## CLI
 
@@ -86,10 +47,10 @@ See [CLI overview](../04-cli.md) for exit codes.
 
 ### `add-blender-to-path`
 
-Prints `BlenderOnPath` as JSON. Exits `1` if no Blender installation is found.
+Prints `BlenderOnPath` as JSON and exits `1` if no Blender installation is found.
 
 ```bash
 modeling-3d add-blender-to-path [--blender-path <path>]
 ```
 
-- `--blender-path`: Path to the Blender executable or folder; auto-detected when omitted.
+- `--blender-path`: Path to the Blender executable or its folder (auto-detected when omitted).

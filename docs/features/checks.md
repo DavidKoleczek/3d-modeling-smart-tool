@@ -1,77 +1,77 @@
 # Checks
 
-`check-3d-model` is a deterministic capability that measures a model's exported `model.glb` against its budgets and the modeling workflow. Checks are informational only: each check reports what it measured and never passes or fails, leaving judgement to the agent or person reading the report.
+`check-3d-model` is a deterministic capability that measures `model.glb` against its budgets and workflow conventions. Checks are informational only: they report measurements without passing or failing so the caller or agent decides what to fix.
 
 ## How checks run
 
-- Mesh-only metrics and PNG palettes are inspected directly from `model.glb` in Python.
-- Buried-face raycasts, motion sweeps, detail-under-role sampling, and renders run a standalone Blender script through `uv run --script` using `BPY_REQUIREMENT` from `modeling_3d.schemas` (which downloads `bpy` on first use). If Blender cannot run, those checks are skipped with an explanation while all Python checks still report.
-- A check is skipped (with a reason in `summary`) when what it measures is absent, such as a missing budget, declared motion, palette, or detail texture.
-- Checking reads `model.glb` and writes only inside `<model>/checks/` (`checks/report.json` and check renders). It never modifies `model.json` or `runs.json`, so it is safe to run while an agent is working on the model.
-- Omitting a budget parameter measures against the model's own budget from its last run (never the defaults assigned to new models). Passing `None` (`none` on the CLI) disables that budget for the check.
+- Mesh metrics and palette textures are read directly from `model.glb` in Python.
+- Buried-face raycasts, motion sweeps, detail sampling, and check renders run in Blender through `uv run --script` (downloading `bpy` on first use). If Blender cannot run, those checks are skipped with an explanation while Python checks still report.
+- Checks whose inputs are absent (such as an unset budget, no declared motions, or no palette) are skipped with a reason.
+- Output is written only to `.modeling-3d/<name>/checks/` (`report.json` and check renders), so checks can run safely alongside an active modeling run.
+- Omitting a budget parameter checks against the model's last recorded budgets (never new-model defaults). Passing `None` (`none` on the CLI) disables that budget check.
 
 ## Check groups
 
-Checks can be selected individually (from `CHECK_NAMES`) or by stage group (from `CHECK_GROUPS`):
+Run individual checks by name or whole groups (`shape`, `rig`, `color`, `detail`):
 
 ### `shape`
 
 - `triangles`: Total triangle count against `max_triangles`.
 - `sub-pixel`: Triangles smaller than one pixel at the smallest on-screen size.
-- `round-parts`: How far smooth-shaded curves deviate from true curves at the largest on-screen size, and where.
-- `buried-faces`: Triangles unreachable by any ray from outside the model, and where.
-- `on-screen`: Renders at both the smallest and largest on-screen sizes, scaled up beside the model's image references.
+- `round-parts`: Smooth-shaded curve deviation at the largest on-screen size.
+- `buried-faces`: Triangles unreachable by any ray from outside the model.
+- `on-screen`: Renders at the smallest and largest on-screen sizes beside image references.
 
 ### `rig`
 
-- `draw-calls`: Draw call count against `max_draw_calls`. Each swap group is counted once as its costliest part because only one part in a group renders at a time.
-- `static-parts`: Mesh objects that neither declare a motion nor have a skin.
-- `moving-parts`: Each declared motion and any geometry its part intersects across its motion range that it does not touch at rest. Parts moved by bones are listed without sweep collision checks.
-- `skeleton`: Armature and bone structure.
+- `draw-calls`: Draw call count against `max_draw_calls` (each swap group counts as its costliest variant).
+- `static-parts`: Mesh objects with neither a declared motion nor a skin.
+- `moving-parts`: Declared motions and any geometry intersected during motion sweeps that is not touched at rest (bone-driven parts are listed without sweep collision checks).
+- `skeleton`: Armature and bone hierarchy.
 - `markers`: Empty objects with no children.
 - `poses`: Renders of each declared object motion across its range.
 
 ### `color`
 
-- `palette`: Swatch colors per role and scheme, texture sampling mode, parts drawn with another material, and swatches that changed since the previous check.
-- `face-roles`: Which role each triangle's UVs land on, each role's surface area share and parts, and triangles crossing swatches, off swatch center, or outside the palette.
+- `palette`: Swatch colors per role and scheme, texture sampling mode, parts using other materials, and swatches changed since the previous check.
+- `face-roles`: Role landed on by each triangle's UVs, surface area share per role, and triangles crossing swatches, off swatch center, or outside the palette.
 - `emission`: Roles lit by the emission palette.
-- `schemes`: Flat-lit renders of every color scheme showing stored swatch colors directly.
+- `schemes`: Flat-lit renders of every color scheme.
 
 ### `detail`
 
-- `detail-texture`: Dimensions, bit depth, channels, and PNG chunks that could cause a loader to treat the grayscale detail map as color data.
-- `detail-uvs`: UV2 coverage by part and role, texels per meter and per pixel at the largest on-screen size, texels per pixel at the smallest size, and stretched or overlapping triangles.
-- `detail-colors`: Detail value range under each role, darkest and lightest resulting color per scheme, and clipping at full brightness.
+- `detail-texture`: Dimensions, bit depth, channels, and PNG chunks that could cause a loader to treat grayscale detail as color data.
+- `detail-uvs`: UV2 coverage by part and role, texel density at target screen sizes, and stretched or overlapping triangles.
+- `detail-colors`: Detail value range under each role, darkest and lightest resulting colors per scheme, and brightness clipping.
 - `detail-renders`: Flat-lit renders without detail, with detail, detail alone on mid gray, and the texture with UV islands outlined.
 
 ## glTF custom property contracts
 
-The `rig`, `color`, and `detail` stages declare metadata as Blender custom properties exported into glTF `extras`. Standard glTF loaders (such as three.js and Godot) preserve `extras` on nodes and materials, so runtime code can read the same declarations that `check-3d-model` and the app read.
+The `rig`, `color`, and `detail` stages export metadata as glTF `extras` on nodes and materials. Loaders such as three.js and Godot preserve `extras`, so runtime code can read the same contracts as `check-3d-model` and the app.
 
 ### Motion contract
 
-Declared as a `motion` custom property (an object or JSON string in `node.extras.motion`) on a moving object, or on its bone when moved by a skeleton, with `kind`:
+Set a `motion` custom property (`node.extras.motion`, object or JSON string) on a moving object or bone:
 
-- `slide`: Translating part with `axis` (3-number vector) and `range` (`[min, max]` in parent units).
-- `hinge`: Rotating part with `axis` (3-number vector) and `range` (`[min, max]` in degrees).
-- `spin`: Continuously rotating part with `axis` (3-number vector).
-- `swap`: Swappable variant part with `group` (non-empty string).
-- `hide`: Toggleable part (`{"kind": "hide"}`).
+- `slide`: `{"kind": "slide", "axis": [x, y, z], "range": [min, max]}` (parent units)
+- `hinge`: `{"kind": "hinge", "axis": [x, y, z], "range": [min, max]}` (degrees)
+- `spin`: `{"kind": "spin", "axis": [x, y, z]}`
+- `swap`: `{"kind": "swap", "group": "<name>"}`
+- `hide`: `{"kind": "hide"}`
 
-All axes use glTF coordinate axes, expressed in parent space through the part's origin.
+Axes use glTF coordinates in parent space through the part's origin.
 
 ### Palette contract
 
-Declared as a `palette` custom property (`material.extras.palette`, object or JSON string such as `{"roles": ["body", "trim"], "schemes": ["default"]}`) on the primary palette material (the base color texture used by most triangles), naming its `roles` (columns) and `schemes` (rows). When omitted, each pixel of the palette image is treated as a swatch named by its coordinates.
+Set a `palette` custom property (`material.extras.palette`, object or JSON string such as `{"roles": ["body", "trim"], "schemes": ["default"]}`) on the primary palette material to name its columns (`roles`) and rows (`schemes`). When omitted, each pixel is treated as a swatch named by its coordinates.
 
 ### Detail contract
 
-Declared as a `detail` custom property (`material.extras.detail`, a filename string such as `"model-detail.png"`) naming the grayscale PNG file beside `model.glb`, sampled on the second UV set (`UV1` / `TEXCOORD_1`). A detail file not declared by any material is not read.
+Set a `detail` custom property (`material.extras.detail`, filename string such as `"model-detail.png"`) naming the grayscale PNG beside `model.glb`, sampled on the second UV set (`UV1` / `TEXCOORD_1`).
 
 ## Python API
 
-In `modeling_3d.lib` (see [Library overview](../03-library.md) for `workspace`, `NOT_GIVEN`, and `Modeling3dError`):
+In `modeling_3d.lib` (see [Library overview](../03-library.md)):
 
 ```python
 def check_3d_model(
@@ -85,13 +85,8 @@ def check_3d_model(
 ```
 
 - `name`: Exact directory name of the model (case-sensitive).
-- `checks`: Check names or group names (`shape`, `rig`, `color`, `detail`); runs all checks when omitted. Unknown names raise `no-such-check` listing valid values.
-- Returns `ModelCheck` (also written to `checks/report.json`):
-  - `name`, `directory`, `checked`, `glb_sha256` (hash of the checked `model.glb` to detect later rebuilds).
-  - `max_triangles`, `max_draw_calls`, `screen_size`: Budgets used.
-  - `dimensions` and `bounds`: Size and min/max corners in meters along glTF axes.
-  - `triangles`, `mesh_objects`, `materials`: Overall counts.
-  - `checks`: List of `CheckResult` (`name`, one-line `summary`, `skipped`, `lines`, `figures`, `files` relative to the model directory).
+- `checks`: Check or group names; runs all checks when omitted.
+- Returns `ModelCheck` (also saved to `checks/report.json`) with dimensions, bounds, overall counts, `glb_sha256`, and `checks` (`CheckResult` entries with `name`, `summary`, `skipped`, `lines`, `figures`, and `files`).
 
 ## CLI
 
@@ -99,7 +94,7 @@ See [CLI overview](../04-cli.md) for `--workspace`, budget syntax, and exit code
 
 ### `check-3d-model`
 
-Measures the model and prints `ModelCheck` as JSON. Exits `0` once checked regardless of findings, and `1` if the check cannot run (for example, missing model, missing `model.glb`, or unknown check name).
+Prints `ModelCheck` as JSON and exits `0` once checked regardless of findings.
 
 ```bash
 modeling-3d check-3d-model --name <name> [--check <name-or-group>]...

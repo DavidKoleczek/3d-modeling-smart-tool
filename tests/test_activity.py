@@ -121,6 +121,20 @@ def new_run(target: Path) -> list[dict[str, Any]]:
                 "result": "Done: a polar bear.",
                 "is_error": False,
                 "total_cost_usd": 0.42,
+                "model_usage": {
+                    "claude-haiku-5-5": {
+                        "inputTokens": 2600,
+                        "cacheCreationInputTokens": 0,
+                        "cacheReadInputTokens": 0,
+                        "outputTokens": 20,
+                    },
+                    "claude-opus-5-6": {
+                        "inputTokens": 70,
+                        "cacheCreationInputTokens": 25000,
+                        "cacheReadInputTokens": 460000,
+                        "outputTokens": 12000,
+                    },
+                },
                 "session_id": "session",
             },
         ),
@@ -147,7 +161,13 @@ def test_the_activity_reads_every_run_in_order_beside_the_model_s_summary(bear: 
         ("new", "ended", None, "Done: a polar bear."),
     ]
     old, _, failed, new, _, read, read_result, bash, bash_result, steered, _, usage, done = activity.entries
-    assert usage.data == {"cost_usd": 0.42, "session_id": "session"}
+    assert usage.data == {
+        "cost_usd": 0.42,
+        "input_tokens": 487670,
+        "cached_input_tokens": 460000,
+        "output_tokens": 12020,
+        "session_id": "session",
+    }
     # A run recorded before modes reads as shaping the model.
     assert old.data == {
         "mode": "shape",
@@ -332,7 +352,7 @@ def codex_run(target: Path) -> list[dict[str, Any]]:
         "changes": [{"path": str(target / "model.py"), "kind": {"type": "update"}, "diff": "-a\n+b\n"}],
     }
     look = {"id": "exec-look", "type": "imageView", "path": str(target / "renders" / "front.png")}
-    tokens = {"totalTokens": 45310, "inputTokens": 45087, "outputTokens": 223}
+    tokens = {"totalTokens": 45310, "inputTokens": 45087, "cachedInputTokens": 38400, "outputTokens": 223}
     return [
         old_run()[0],
         codex_item("item/started", {"id": "user", "type": "userMessage", "content": []}),
@@ -374,7 +394,17 @@ def test_a_codex_run_shows_its_reasoning_words_tool_calls_and_tokens(bear: Path)
         ("tool-result", "NameError: bpy", {"id": "exec-build", "failed": True}),
         ("tool", "renders/front.png", {"id": "exec-look", "name": "imageView", "target": "renders/front.png"}),
         ("tool-result", "", {"id": "exec-look", "failed": False}),
-        ("usage", "", {"tokens": 45310, "session_id": "thread"}),
+        (
+            "usage",
+            "",
+            {
+                "tokens": 45310,
+                "input_tokens": 45087,
+                "cached_input_tokens": 38400,
+                "output_tokens": 223,
+                "session_id": "thread",
+            },
+        ),
     ]
 
 

@@ -1,75 +1,67 @@
 # App
 
-The 3D Modeling app provides a workspace model explorer, interactive 3D viewport, renders and checks inspector, visual markup tool, and activity composer. Its interface is built as an [MCP App](https://github.com/modelcontextprotocol/ext-apps): a single compiled HTML view that communicates exclusively with its host over MCP.
+The 3D Modeling app combines a workspace model explorer, interactive 3D viewport, renders and checks viewer, visual markup tool, and activity composer. It is built as an [MCP App](https://github.com/modelcontextprotocol/ext-apps) that communicates with its host over MCP.
 
 ## Serving modes
 
-- Browser host (`modeling-3d app` or `app_server().open()`): Serves a browser page on `127.0.0.1` (choosing a free port if none is given) that talks to the server at `/mcp` and embeds the view behind a sandbox proxy on a second port, providing a separate origin as required by the MCP Apps specification.
-- MCP App over stdio (`modeling-3d mcp` or `run_stdio()`): Exposes the MCP server on stdin and stdout for MCP clients. Hosts that render MCP Apps display the view inline; other hosts can call `open_app` to launch the browser host and receive its URL.
-- Windows app: Serves the browser host from the system tray. See [Windows app](../07-windows-app.md).
-- Multiple transports can share one `AppServer` instance and state.
-- If the server temporarily stops answering, the browser view reports it once and in the top bar for as long as it lasts, stays open for inspection, queues workspace reads and local UI actions until the server responds on the same port again (refusing model mutations while disconnected), and reloads automatically if the returning server runs a different version of the tool.
+- Browser (`modeling-3d app` or `app_server().open()`): Serves a browser page on `127.0.0.1` (picking a free port when omitted) and embeds the view behind a sandbox proxy on a second port as required by the MCP Apps spec.
+- MCP over stdio (`modeling-3d mcp` or `run_stdio()`): Exposes the MCP server on stdin and stdout. Hosts with MCP Apps support embed the view inline; other hosts can call `open_app` to launch the browser host.
+- Windows tray app: Serves the browser host from the system tray. See [Windows app](../07-windows-app.md).
 
-## Workspaces in the app
+If the server temporarily disconnects, the browser view stays open for inspection, queues read operations until the server returns, refuses model edits while disconnected, and reloads automatically if the returning server runs a new version.
 
-- Started without `--workspace`, the browser app reopens the most recently opened workspace that still exists, or prompts to pick or create one.
-- `modeling-3d mcp` defaults to the current working directory.
-- Switching workspaces updates the recent list (up to 20 workspaces, shared across app instances) without writing anything into the opened folder. Missing folders are marked so they can be forgotten.
-- Every view call includes the workspace it displays; if another view or `open_app` switched the server, stale calls fail with `workspace-changed` and the view follows the switch.
-- Folder and file dialogs use Tk in the Python runtime running the app.
+## Workspaces
 
-## 3D viewport, renders, and checks
+Started without `--workspace`, the browser app reopens the last workspace that still exists or prompts you to pick one. `modeling-3d mcp` defaults to the current working directory.
 
-The app polls `list_3d_models`, opens on `last_viewed`, and reloads `model.glb` whenever `built` changes. Picking a model calls `view_3d_model`. External calls to `view_3d_model` bring that model into view; starting a run does not steal focus unless the user created the model in the app. Models are tracked by stable `id`, so external renames preserve selection and drafts.
+Switching workspaces updates a shared list of up to 20 recent workspaces without modifying files inside the opened folder.
 
-- 3D view (`1`): Interactive orbit viewer with grid (`G`), wireframe (`W`), bounding dimensions (`D`), and model stats computed from the loaded GLB.
-- Appearance menu: Switches between `Auto` (clay where GLB materials are absent, original materials elsewhere), `Clay`, `Studio`, `Dramatic`, `Flat` (unlit colors), `Technical` (clay with creases), and `Classic`. Adjusts lighting, ambient occlusion, material, edges, background, floor shadow, and grid, or resets the preset. Saved per model `id` in `app-settings.json`; new models start in `Auto`. Appearance changes also apply to stills captured for markup.
-- Rig panel (`R`): Marks empties, pivots, slide paths, and turn axes, and provides pose sliders for slides, hinges, and spins, switches for hideable parts, and pickers for swap groups. Bone-driven hideable parts shrink their bone so skinned geometry hides cleanly.
-- Surface panel (`S`): Inspects color and detail together or separately (detail shown on mid gray). Reads `palette` and `detail` glTF extras from the loaded GLB, lists each role's swatch, triangle share, emission state, and detail texel density, switches color schemes live, highlights hovered roles, shows the role under the pointer, and previews edited swatch colors live with a Send action that opens the composer in Color mode without modifying model files.
-- Markup (`M`): Lets the user draw labeled boxes directly on the 3D view and attach the annotated stills and notes straight into the composer message.
-- Renders (`2`): Displays images rendered by the agent in a filmstrip with full-size inspection (`Left` / `Right` to step through).
-- Checks (`3`): Displays the latest `checks/report.json` grouped by stage, with check renders, an indicator when `model.glb` has changed since the last check, and a button to re-run checks.
+## Viewport, renders, and checks
 
-## Composer, activity, and reference library
+The app watches workspace changes, opens on `last_viewed`, and reloads `model.glb` whenever a model rebuilds.
 
-- Activity pane (`]`): Polls `read_3d_model_activity`, showing each run's stage, check feedback, reasoning, and tool steps. Expanding a step fetches full arguments and output on demand via `read_3d_model_tool_call`. Reference images and agent-inspected images open full size. Session cost (`claude`) or token total (`codex`) is summed below the composer.
-- Creating models (`N`): Prompts default to the last creation prompt in the workspace. In the app, new models default to 1 draw call and no triangle or screen-size budget unless set under Advanced; edit requests with blank budget fields preserve the model's budgets.
-- Stage and session controls: Pick `Shape`, `Rig`, `Color`, or `Detail` (defaulting to the model's last run mode; switching to `Rig`, `Color`, or `Detail` fills its default prompt). After a run completes, a bar above the composer offers the next stage. Follow-up runs resume the model's session unless switched off, changed to another provider, or switched to another stage; fresh sessions inherit the references from the last fresh session.
-- All runs launched from the app detach with `origin="app"` so they outlive the server. Active runs can be steered (with images) or cancelled from the composer.
-- Reference library: Offers pinned references, workspace models, up to 50 recently used references, pinned folders (browsed in pages or opened in a file dialog), pinned prompts, drag-and-drop or clipboard uploads, and OS file dialogs.
+- 3D view (`1`): Orbit viewer with grid (`G`), wireframe (`W`), bounding dimensions (`D`), and mesh stats.
+- Appearance menu: Presets (`Auto`, `Clay`, `Studio`, `Dramatic`, `Flat`, `Technical`, `Classic`) with lighting, ambient occlusion, material, edge, and background controls. Saved per model in `app-settings.json` and applied to markup stills.
+- Rig panel (`R`): Displays markers, pivots, slide paths, and turn axes, with sliders for slides, hinges, and spins, switches for hideable parts, and pickers for swap groups.
+- Surface panel (`S`): Toggles color and detail independently, switches color schemes live from glTF `palette` extras, highlights roles on hover, and lets you preview swatch edits and send them to the composer in Color mode without modifying files.
+- Markup (`M`): Draw labeled boxes directly on the 3D view and attach annotated stills to the composer.
+- Renders (`2`): Filmstrip of agent renders with full-size view (`Left` and `Right` to step through).
+- Checks (`3`): Displays `checks/report.json` grouped by stage, check renders, an indicator when `model.glb` is newer than the last check, and a button to re-run checks.
+
+## Composer, activity, and references
+
+- Activity pane (`]`): Streams each run's stage, reasoning, tool steps, check reports, and session cost or token totals. Expanding a tool step loads full arguments and output on demand.
+- New models (`N`): Defaults to 1 draw call and no triangle or screen-size limit unless configured under Advanced. Edit requests with blank budget fields keep the model's existing budgets.
+- Stages and sessions: Select `Shape`, `Rig`, `Color`, or `Detail`. Follow-up runs resume the previous session unless switched off, changed to another provider, or changed to another stage.
+- Detached runs: Runs started from the app detach with `origin="app"` so they continue after the server stops. Active runs can be steered (including with images) or cancelled from the composer.
+- Reference library: Pinned references, workspace models, up to 50 recent references, pinned folders, pinned prompts, drag-and-drop or clipboard uploads, and OS file pickers.
 
 ## Model explorer
 
-- Lists models and folders in `Your models` (`[`), toggleable between details rows and preview grids, sorted by name or latest updated.
-- Supports inline rename (`F2`), drag-and-drop or cut/paste moves, folder creation, opening folders in the OS file manager, and confirmed deletion (`Delete`, stopping any active run first).
-- Models and folders with an active run or in-app check cannot be renamed or moved until it finishes.
+`Your models` (`[`) lists models and folders in detail or preview grid mode, sorted by name or last updated. It supports inline rename (`F2`), drag-and-drop or cut/paste moves, folder creation, opening folders in the OS file manager, and confirmed deletion (`Delete`, stopping any active run first).
 
 ## Keyboard shortcuts
 
-Single-key shortcuts act only when focus is outside text inputs, dialogs, menus, and listboxes:
+Active when focus is outside text fields, dialogs, menus, and listboxes:
 
-- `F`: Fit the model in view.
-- `G`: Toggle grid.
-- `W`: Toggle wireframe.
-- `D`: Toggle dimensions.
-- `R`: Toggle rig overlay and posing panel.
-- `S`: Toggle surface (colors, schemes, detail) panel.
-- `M`: Toggle markup mode.
-- `1`, `2`, `3`: Switch between 3D, Renders, and Checks views.
-- `Left`, `Right`: Previous or next render.
-- `[`, `]`: Toggle Your models or Activity pane.
-- `N`: New model dialog.
-- `/`: Focus model search.
-- `F2`: Rename selected model or folder.
-- `Delete`: Delete selected model or folder.
-- `?`: Open keyboard shortcuts list.
-- `Esc`: Close dialog or exit markup mode.
+- `F`: Fit model in view
+- `G`: Toggle grid
+- `W`: Toggle wireframe
+- `D`: Toggle dimensions
+- `R`: Toggle rig panel and overlay
+- `S`: Toggle surface panel
+- `M`: Toggle markup mode
+- `1`, `2`, `3`: Switch between 3D, Renders, and Checks
+- `Left`, `Right`: Previous or next render
+- `[`, `]`: Toggle Your models or Activity pane
+- `N`: New model dialog
+- `/`: Focus model search
+- `F2`: Rename selected model or folder
+- `Delete`: Delete selected model or folder
+- `?`: Open shortcuts list
+- `Esc`: Close dialog or exit markup mode
 
-## Settings
-
-Theme (`system`, `light`, `dark`), pane and dialog sizes, list views and sort orders, viewport toggles, and per-model appearances are stored globally per user. Settings also list installed agent providers and sign-in status (plus version, updates, startup toggle, skill agents, and provider installation when launched by the [Windows app](../07-windows-app.md)).
-
-See [MCP App reference](../05-mcp-app.md) and [Storage](../06-storage.md).
+See [MCP App reference](../05-mcp-app.md) and [Storage](../06-storage.md) for settings and workspace state files.
 
 ## Python API
 
@@ -88,10 +80,10 @@ class AppServer:
     def close(self) -> None: ...
 ```
 
-- `app_server` returns an `AppServer` wrapping a low-level MCP SDK `Server`. When `workspace` is omitted, it defaults to the last opened workspace that still exists, or `None` until picked in the app. When started by the Windows app, `app_server` consumes its IPC address from the environment so child processes (such as model agents) cannot reach it.
-- `open(port)` starts the browser host and sandbox proxy on `127.0.0.1` in daemon threads (picking a free port when `port` is `None`), records the workspace as opened last, and returns `App` (with `App.url`); calling again returns the already-open `App`. Raises `Modeling3dError` if `port` is in use.
-- `close()` stops the browser host and clears unconsumed uploads.
-- `app_view` returns the compiled HTML for `ui://modeling-3d/app`. Raises `Modeling3dError` naming the build command when the view is not compiled.
+- `app_server`: Returns an `AppServer` wrapping an MCP SDK `Server`. Defaults to the last opened workspace when `workspace` is omitted.
+- `open(port)`: Starts the browser host and sandbox proxy on `127.0.0.1` in daemon threads (choosing a free port when omitted) and returns `App` with `App.url`.
+- `close()`: Stops the browser host and clears unconsumed uploads.
+- `app_view`: Returns the compiled HTML for `ui://modeling-3d/app`.
 
 In `modeling_3d.adapters.mcp`:
 
@@ -99,29 +91,29 @@ In `modeling_3d.adapters.mcp`:
 def run_stdio(workspace: Path | None = None) -> None: ...
 ```
 
-Runs `app_server(workspace).server` over stdio until the client disconnects, closing any browser host opened via `open_app`. Defaults `workspace` to the current working directory.
+Runs `app_server(workspace).server` over stdio until the client disconnects, defaulting `workspace` to the current directory.
 
 ## CLI
 
-See [CLI overview](../04-cli.md) for shared conventions and exit codes.
+See [CLI overview](../04-cli.md) for exit codes.
 
 ### `app`
 
-Serves the app in a browser page on `127.0.0.1`, prints its URL, and runs until `Ctrl+C` (exits `0`). Runs started in the app continue after stopping.
+Starts the browser host on `127.0.0.1`, prints its URL, and runs until `Ctrl+C`.
 
 ```bash
 modeling-3d app [--port <n>] [--workspace <dir>]
 ```
 
-- `--port`: Port to bind; chooses a free port when omitted. Exits `1` if the port is in use.
-- `--workspace`: Workspace to open; defaults to the last opened workspace.
+- `--port`: Port to bind (chooses a free port when omitted).
+- `--workspace`: Workspace to open (defaults to the last opened workspace).
 
 ### `mcp`
 
-Runs the app's MCP server over stdio until the client disconnects. Writes only MCP protocol messages to stdout.
+Runs the MCP server over stdio until the client disconnects.
 
 ```bash
 modeling-3d mcp [--workspace <dir>]
 ```
 
-- `--workspace`: Workspace to show; defaults to the current working directory.
+- `--workspace`: Workspace to show (defaults to the current directory).
