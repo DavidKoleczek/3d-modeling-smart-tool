@@ -1,0 +1,63 @@
+/* Design tokens */
+:root {
+  --canvas: #e7ecf1;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --field: #f1f4f7;
+  --hover: #edf1f5;
+  --line: #dfe5eb;
+  --line-control: #7f8994;
+  --ink: #12161c;
+  --ink-muted: #56606b;
+  --ink-faint: #98a1ab;
+  --accent: #6ab3ee;
+  --accent-ink: #1565b0;
+  --accent-soft: #dcecfb;
+  --on-accent: #12161c;
+
+  --pastel-blue: #bcdcf7;
+  --pastel-lilac: #d6c8f5;
+  --pastel-rose: #f6c6d3;
+  --pastel-peach: #fbd3bc;
+  --pastel-butter: #f8e6a6;
+  --pastel-mint: #bfe8d5;
+  --pastel-sage: #cfdcc0;
+  --pastel-stone: #d9d6cf;
+  --on-pastel: #12161c;
+
+  --danger: #c8281c;
+  --danger-soft: #fde8e6;
+  --on-danger: #ffffff;
+
+  --shadow-popover: 0 8px 24px #12161c1f, 0 1px 3px #12161c14;
+  --focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #12161c;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-0: 0px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 16px;
+  --radius-band: clamp(24px, 3vw, 40px);
+
+  --control-sm: 24px;
+  --control-md: 28px;
+  --control-lg: 36px;
+  --stroke-hair: 1px;
+  --stroke-icon: 1.5px;
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --container-max: 1240px;
+  --gutter: clamp(20px, 4vw, 48px);
+  --transition-fast: 100ms cubic-bezier(0, 0, 0.2, 1);
+
+  color-scheme: light;
+}

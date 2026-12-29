@@ -1,0 +1,4 @@
+# Matches `exclude-newer` in pyproject.toml: a version must be 5 days old before it installs.
+minimumReleaseAge: 7200
+# Lets the scripts set environment variables on Windows.
+shellEmulator: true

@@ -1,0 +1,152 @@
+---
+import Icon from "./Icon.astro";
+import Wordmark from "./Wordmark.astro";
+import {
+  AMPLIFIER_SMART_TOOLS_URL,
+  DOCS_URL,
+  REPO_URL,
+  withBase,
+} from "../lib/site";
+
+interface Props {
+  stacked?: boolean;
+}
+
+const { stacked = true } = Astro.props;
+---
+
+<footer class:list={["site-footer", stacked && "band band--overlap site-footer--stacked"]}>
+  <div class="container site-footer__inner">
+    <div class="site-footer__brand">
+      <a class="site-footer__wordmark" href={withBase("")} aria-label="3D Modeling home">
+        <Wordmark size="sm" />
+      </a>
+      <span class="site-footer__divider" aria-hidden="true"></span>
+      <a
+        class="site-footer__parent"
+        href={AMPLIFIER_SMART_TOOLS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <span>Amplifier Smart Tool</span>
+        <Icon name="link-out" size={12} />
+      </a>
+    </div>
+
+    <nav class="site-footer__links" aria-label="Footer">
+      <a href={withBase("evals/")}>Evals</a>
+      <a href={DOCS_URL} target="_blank" rel="noopener noreferrer">Docs</a>
+      <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    position: relative;
+    z-index: 3;
+    background-color: var(--panel);
+    color: var(--ink);
+    padding-top: 30px;
+    padding-bottom: 30px;
+  }
+
+  .site-footer--stacked {
+    padding-block: 27px;
+  }
+
+  .site-footer:not(.site-footer--stacked) {
+    border-top: 1px solid var(--line);
+  }
+
+  .site-footer__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 32px;
+    flex-wrap: wrap;
+  }
+
+  .site-footer__brand {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+
+  .site-footer__wordmark {
+    display: inline-flex;
+    width: fit-content;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+
+  .site-footer__divider {
+    width: 1px;
+    height: 15px;
+    background-color: var(--line-control);
+    opacity: 0.45;
+  }
+
+  .site-footer__parent {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+  }
+
+  .site-footer__parent:hover {
+    color: var(--accent-ink);
+  }
+
+  .site-footer__links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .site-footer__links a {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: none;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .site-footer__links a:hover {
+    background-color: var(--hover);
+  }
+
+  @media (max-width: 640px) {
+    .site-footer {
+      padding-top: 24px;
+      padding-bottom: 24px;
+    }
+
+    .site-footer--stacked {
+      padding-block: 22px;
+    }
+
+    .site-footer__links {
+      margin-left: -8px;
+    }
+
+    .site-footer__links a {
+      padding: 0 8px;
+    }
+  }
+</style>

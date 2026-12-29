@@ -1,0 +1,72 @@
+{
+  "task": "02-claymation-alligator",
+  "title": "Claymation alligator",
+  "name": "claymation-alligator",
+  "agent_provider": "codex",
+  "model": "gpt-6.3-astra",
+  "label": "Astra 6.3",
+  "reasoning_effort": "xhigh",
+  "budgets": {
+    "max_triangles": 50000,
+    "max_draw_calls": null,
+    "screen_size": null
+  },
+  "tool_version": "0.8.1",
+  "finished": "2026-12-28T21:54:44.885936Z",
+  "calls": [
+    {
+      "capability": "create-3d-model",
+      "mode": "shape",
+      "prompt": "Create a model that looks just like the alligator in the reference image.",
+      "references": [
+        "assets/claymation-alligator.png"
+      ],
+      "seconds": 1119.9,
+      "input_tokens": 3181440,
+      "cached_input_tokens": 3066092,
+      "output_tokens": 34594,
+      "cost_usd": null,
+      "reply": "Created the alligator to match the reference, including its wide smile, rounded eyes, little teeth, three-toed feet, and curved tail.\n\n**Verified triangle count:** 41,814 of 50,000.\n\nSaved in .modeling-3d/claymation-alligator/\n\n- model.glb \u2014 finished 3D model\n- model.blend \u2014 editable Blender scene\n- renders/ \u2014 five preview angles\n\nThe model is uncolored as requested for this stage, with face regions prepared for coloring. I estimated its length at 0.78 meters because the reference provided no physical scale.",
+      "glb": "stages/shape.glb",
+      "detail": null,
+      "triangles": 41814,
+      "draw_calls": 33
+    },
+    {
+      "capability": "color-3d-model",
+      "mode": "color",
+      "prompt": "Color the alligator to match the reference image.",
+      "references": [
+        "assets/claymation-alligator.png"
+      ],
+      "seconds": 559.0,
+      "input_tokens": 2392355,
+      "cached_input_tokens": 2304064,
+      "output_tokens": 15125,
+      "cost_usd": null,
+      "reply": "Colored the alligator to match the reference, with olive-green skin, a warm golden belly, darker markings, and glossy brown pupils. The original geometry is unchanged.\n\n**Verified budget:** 41,814 of 50,000 triangles, with 8,186 remaining.\n\nAll nine colors are embedded in one palette material.\n\n| Role | Clay scheme |\n|---|---|\n| Hide | `#AEB24C` |\n| Belly | `#F1C87B` |\n| Jaw | `#F3CA80` |\n| Nostril | `#797B24` |\n| Spots | `#7D7530` |\n| Back scales | `#7E7C2E` |\n| Eye whites | `#FFDCAB` |\n| Pupils | `#351905` |\n| Teeth | `#FFE2B6` |\n\nThe updated model, Blender scene, and five verified preview renders are saved in `.modeling-3d/claymation-alligator/`.\n\nThe colors are estimated from the reference\u2019s lit surfaces. The fine clay texture remains for the surface-detail stage.",
+      "glb": "stages/color.glb",
+      "detail": null,
+      "triangles": 41814,
+      "draw_calls": 33
+    },
+    {
+      "capability": "detail-3d-model",
+      "mode": "detail",
+      "prompt": "Give the alligator the handmade clay surface it has in the reference image. Compare it with the image from the same four angles, and keep improving it until it looks just like it.",
+      "references": [
+        "assets/claymation-alligator.png"
+      ],
+      "seconds": 1162.9,
+      "input_tokens": 7418305,
+      "cached_input_tokens": 7283751,
+      "output_tokens": 32426,
+      "cost_usd": null,
+      "reply": "Added the handmade clay surface and refined it through five passes against all four reference angles. The original shape and nine-color palette are preserved.\n\n**[Four-view comparison]**  \n.modeling-3d/claymation-alligator/renders/four-views.png\n\nThe painted details are adjustable in model.py:\n\n| Detail | Controlling constants |\n|---|---|\n| Fingerprints and thumb smears | `PRINT_*`, `SMEAR_*`, `RUB_*` |\n| Clay grain, pores and flecks | `CLAY_*`, `PORE_*`, `FLECK_*` |\n| Tool marks and compressed seams | `DRAG_*`, `PRESS_*`, `PINCH_*` |\n| Belly folds and paw creases | `FOLD_*`, `WRIST_*` |\n\n**Final checks**\n- 41,814 / 50,000 triangles \u2014 8,186 under budget.\n- 4096 \u00d7 2048 grayscale detail texture.\n- No stretched or overlapping UVs, or clipped colors.\n\nThe finished model.glb and model-detail.png are together in .modeling-3d/claymation-alligator/. The reference lighting and camera angles are approximate, so the result is a close visual match rather than an exact reproduction.",
+      "glb": "model.glb",
+      "detail": "model-detail.png",
+      "triangles": 41814,
+      "draw_calls": 33
+    }
+  ]
+}

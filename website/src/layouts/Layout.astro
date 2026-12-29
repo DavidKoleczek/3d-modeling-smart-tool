@@ -1,0 +1,75 @@
+---
+import "../styles/tokens.css";
+import "../styles/global.css";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import { SITE_NAME, SITE_TAGLINE, withBase } from "../lib/site";
+
+interface Props {
+  title?: string;
+  description?: string;
+  active?: "home" | "evals";
+  stackedFooter?: boolean;
+}
+
+const {
+  title = SITE_NAME,
+  description = SITE_TAGLINE,
+  active = "home",
+  stackedFooter = true,
+} = Astro.props;
+
+const geistSansUrl = withBase("fonts/Geist-Variable.woff2");
+const geistMonoUrl = withBase("fonts/GeistMono-Variable.woff2");
+const goatCounterCode = import.meta.env.PROD
+  ? import.meta.env.PUBLIC_GOATCOUNTER_CODE?.trim()
+  : "";
+const fontFaceCss = `
+@font-face {
+  font-family: "Geist";
+  src: url("${geistSansUrl}") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("${geistMonoUrl}") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <link rel="icon" type="image/svg+xml" href={withBase("favicon.svg")} />
+    <link rel="preload" href={geistSansUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={geistMonoUrl} as="font" type="font/woff2" crossorigin />
+    <style set:html={fontFaceCss}></style>
+    {
+      goatCounterCode && (
+        <script
+          is:inline
+          data-goatcounter={`https://${goatCounterCode}.goatcounter.com/count`}
+          async
+          src="//gc.zgo.at/count.js"
+        ></script>
+      )
+    }
+  </head>
+  <body>
+    <Header active={active} />
+    <main>
+      <slot />
+    </main>
+    <Footer stacked={stackedFooter} />
+  </body>
+</html>

@@ -1,0 +1,28 @@
+title = "Mouse in the same style"
+name = "cute-mouse"
+timeout_seconds = 7200
+
+seeds = ["assets/claymation-alligator"]
+
+[budgets]
+max_triangles = 100000
+max_draw_calls = "none"
+screen_size = "none"
+
+[[calls]]
+mode = "shape"
+prompt = """
+Create a cute mouse in the same style as the claymation-alligator model in this workspace.
+"""
+
+[[calls]]
+mode = "color"
+prompt = """
+Color the mouse in the same style as the claymation-alligator model in this workspace.
+"""
+
+[[calls]]
+mode = "detail"
+prompt = """
+Add surface detail to the mouse in the same style as the claymation-alligator model in this workspace.
+"""

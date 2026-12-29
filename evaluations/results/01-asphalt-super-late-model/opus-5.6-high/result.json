@@ -1,0 +1,82 @@
+{
+  "task": "01-asphalt-super-late-model",
+  "title": "Asphalt super late model",
+  "name": "asphalt-super-late-model",
+  "agent_provider": "claude",
+  "model": "claude-opus-5-6",
+  "label": "Opus 5.6",
+  "reasoning_effort": "high",
+  "budgets": {
+    "max_triangles": 100000,
+    "max_draw_calls": null,
+    "screen_size": null
+  },
+  "tool_version": "0.8.1",
+  "finished": "2026-12-28T23:52:37.713965Z",
+  "calls": [
+    {
+      "capability": "create-3d-model",
+      "mode": "shape",
+      "prompt": "Create a realistic asphalt super late model. Model the whole car at real size, including the interior and the window net on the driver's side.",
+      "references": [],
+      "seconds": 2350.9,
+      "input_tokens": 7165670,
+      "cached_input_tokens": 6882296,
+      "output_tokens": 124845,
+      "cost_usd": 6.1196337000000005,
+      "reply": "I built the asphalt super late model at real size in `model.glb`, with a full interior and a window net on the driver's side. It comes to **98,686 triangles against the 100,000 limit**, so 1,314 are left.\n\n**Size:** it is 5.05 m long, 1.96 m wide and 1.16 m high, on a 105 in wheelbase with 27 in tyres on 15 in wheels. It faces +Z with the origin on the ground at the centre of the car. I took the lengths and heights from a scaled side drawing of a real asphalt super late model.\n\n**What's in it (59 named parts):**\n- **Body:** nose, hood, fenders, doors, quarter panels, deck, tail and roof section are separate parts. It also has recessed headlights and grilles, brake duct openings, hood pins, a fuel filler and a braced clear spoiler. The windshield, back window, quarter windows and vent panes are separate glass parts.\n- **Window net:** the straps weave over and under each other and are sewn round top and bottom rods. The rods are bracketed to the roll cage and have a release latch.\n- **Interior:** roll cage with door bars, containment seat with padding and harness, and a dash with gauges and switches. There is also a steering wheel and column, pedals, shifter, mirror, fire bottle, radio boxes, floor and firewall.\n- **Underneath:** frame, front and rear suspension, brakes, a simplified engine with headers and exhaust, driveline and fuel cell.\n\n**Things to know:**\n- **Colours:** there are no materials, so glass will look solid until it gets one. In my renders only, I made the glass see-through and the rubber and webbing darker. Each face's role is recorded in `model.py` for colouring later.\n- **Body style:** the nose is a generic template style, not a specific make.\n- **Estimated dimensions:** widths, the curve of the nose seen from above, and the cockpit layout are judged from photos and typical sizes, not measured.\n- **Hidden triangles:** about a third can't be seen from outside. Most are the interior, the chassis and the inner faces of the body panels, which I kept on purpose.\n- **Stray folder:** a test render of mine created `C:\\checks`, containing only `z\\zoom.png` and `z\\zoom2.png`. Deleting it needed approval, so it's still there and safe to delete.\n\nEverything is in `.modeling-3d/asphalt-super-late-model`. The 19 pictures are in `renders`, and `render.py` makes them again.",
+      "glb": "stages/shape.glb",
+      "detail": null,
+      "triangles": 98686,
+      "draw_calls": 59
+    },
+    {
+      "capability": "rig-3d-model",
+      "mode": "rig",
+      "prompt": "Rig the wheels, steering, suspension, and window net so they can be animated.\n\n- Front and rear suspension\n- Wheels: all four spin.\n- Window net: it drops open from the top, hanging by its bottom edge outside the door.",
+      "references": [],
+      "seconds": 2251.0,
+      "input_tokens": 5764962,
+      "cached_input_tokens": 5543016,
+      "output_tokens": 85218,
+      "cost_usd": 4.5645401,
+      "reply": "The car is rigged in `model.glb`: all four wheels spin, the front wheels steer, the front and rear suspension move, and the window net drops open outside the door. At full steering lock the front tires cut into the hidden inner fender panels (details below).\n\nIt is still 98,686 triangles, against the 100,000 budget. The car's shape is unchanged, except that I lengthened the inner ends of the tie rods where they sit hidden inside the steering rack.\n\n## Controls\nEach control carries its axis and range in the file. Zero is the pose the car was built in.\n\n| Control | Moves | Range |\n|---|---|---|\n| `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR` | wheel, tire and brake rotor; positive rolls forward | full spin |\n| `travel_FL`, `travel_FR` | each front wheel up and down | \u221270 to +40 mm |\n| `axle_travel` | whole rear axle up and down | \u221270 to +35 mm |\n| `axle_roll` | one rear wheel up, the other down | \u00b13\u00b0 |\n| `steer_FL`, `steer_FR` | front wheels; positive is left | \u00b118\u00b0 |\n| `Steering_Wheel` | steering wheel | \u00b1180\u00b0 |\n| `rack` | inner ends of the tie rods | \u00b132 mm |\n| `net_slide`, `net_fold_1` to `net_fold_5` | window net | set by the clip |\n\n- **Suspension links:** the arms, tie rods, coil springs, anti-roll bar and driveshaft follow on their own.\n- **Steering:** set all four steering controls to the same share of their range and they stay in step.\n- **Body dive and roll:** move the `chassis` bone, and the wheels stay planted.\n- **Window net:** play the 1.5-second clip `Window_Net_Drop`. I added it because the net is taller than the window and only clears the frame if it folds in a certain order.\n\n## Things to know\n- **Steering past about 5\u00b0:** the front tires start to pass into the hidden inner fender panels, but at full lock you can't see it from outside. The bodywork itself clears. I left the panels alone because rigging shouldn't change the shape; moving them inward about 5 cm should fix it.\n- **Rear axle at its limit:** with full upward travel and full roll together, one rear tire touches hidden sheet metal.\n- **Net position:** the net is short and its bottom rod sits below the window sill. It drapes over the sill and the top of the door rather than hanging far down the side. Its front loop also slightly overlaps a hidden bracket.\n- **Rear axle:** I treated it as one solid axle, as it was modeled, so the rear wheels don't move independently.\n- **Merged parts:** everything that doesn't move is now one object, `Car_Body`.\n\nRenders of the car at rest and in each pose are in `renders/`; the new ones start with `pose_`. `render.py` now also needs the scene file that `model.py --blend` saves.",
+      "glb": "stages/rig.glb",
+      "detail": null,
+      "triangles": 98686,
+      "draw_calls": 12
+    },
+    {
+      "capability": "color-3d-model",
+      "mode": "color",
+      "prompt": "Color the car with a sponsorship of yourself.",
+      "references": [],
+      "seconds": 2715.5,
+      "input_tokens": 5847846,
+      "cached_input_tokens": 5595393,
+      "output_tokens": 74314,
+      "cost_usd": 4.6008786,
+      "reply": "The car now wears a full livery sponsored by me: Claude and Anthropic branding on a clay, ivory and slate race car. The rig still works, and I re-rendered it steering, moving on its suspension and dropping the window net.\n\n**Livery**\n- **Hood:** an ivory panel with a clay spark and the \"Claude\" wordmark in slate, read from the front.\n- **Sides:** race number 56 with a drop shadow, a large \"Claude\", and \"OPUS 5.6\" as the driver name under the window. The 56 is a nod to my version, Opus 5.6.\n- **Lower body:** a slate sweep with an ivory stripe rises toward the tail, with \"ANTHROPIC\" behind the rear wheels and \"claude.ai\" across the back.\n- **Up top:** an \"ANTHROPIC\" windshield banner, 56 on the roof, and a small spark behind each rear side window.\n\nAll lettering is cut into the panel faces, so the outer surface hasn't moved.\n\n**Colors (one scheme, `claude`)**\n\n| Role | Color | Role | Color |\n|---|---|---|---|\n| paint | #D97757 | wheel | #F0EEE6 |\n| paint_light | #F0EEE6 | steel | #A3A6A8 |\n| paint_dark | #262624 | dark_metal | #5B5E60 |\n| trim | #3A3937 | aluminum | #C2C5C6 |\n| glass | #4A5A66 | frame | #B9B3A6 |\n| lamp | #E6EDF0 | upholstery | #34343A |\n| red | #C32F2B | accent | #6A9BCC |\n| rubber | #2E2D2C | gauge | #F7F5EF |\n\n**Budget:** 99,054 of 100,000 triangles, using one material.\n\n**Geometry changes**\n- **Making room for the lettering:** I removed faces sealed out of sight, such as the rims under the tires. I also simplified the hidden backs of the body panels, by 1.2 mm at most.\n- **Backwards faces:** the gauge faces and left lap belt were inside out in the original, so many viewers would have hidden them. I turned them around.\n\n**Things to know**\n- **Windows are solid:** one shared material can't be see-through, so the glass and the originally clear spoiler blade are opaque. You can still see the interior through the open door windows. See-through glass would need a second material.\n- **The logos are approximations:** I drew the spark myself, \"Claude\" is set in Source Serif, and \"ANTHROPIC\" in Inter. Swap in official artwork if you need exact marks.\n- **Roof number direction:** 56 reads from the car's right side. I believe that's the short-track custom, but I didn't check a rulebook.\n\n`model.py` still builds everything from scratch, and the updated pictures are in `renders/`. `front_left.png` and `rear_right.png` are good ones to start with.",
+      "glb": "stages/color.glb",
+      "detail": null,
+      "triangles": 99054,
+      "draw_calls": 12
+    },
+    {
+      "capability": "detail-3d-model",
+      "mode": "detail",
+      "prompt": "Add realistic surface detail. It should look like a car partway through a race night, but not wrecked",
+      "references": [],
+      "seconds": 2597.1,
+      "input_tokens": 5442382,
+      "cached_input_tokens": 5171876,
+      "output_tokens": 101180,
+      "cost_usd": 5.195477499999999,
+      "reply": "The car now has painted wear and grime from part of a race night: dirty, rubbed and scuffed, with nothing bent or broken. The shape, rig and colors are as they were. `model.py` still builds the whole car from an empty scene and repaints the detail each time.\n\n| Budget | Measured | Limit |\n|---|---|---|\n| Triangles | 99,054 (unchanged) | 100,000 |\n\nThe detail is one 4096 \u00d7 4096 grayscale texture, `model-detail.png` (4.7 MB), at 448 texels a meter. The final check found it in the right format and still lists all 18 motions as well formed.\n\n## What I painted, and the constants that set it\nThe constants are together near the top of `model.py`, under \"Surface detail\". `TONES` sets how dark or bright each kind of dirt is.\n\n- **Panels:** seams, quarter-turn fasteners, rivets and rubbed edges (`SEAM`, `FASTENER`, `RIVET`, `EDGE`).\n- **Body dirt:** a dust film that thickens low down and at the tail, streaks drawn back by the air, and rubber thrown up behind each wheel (`FILM`, `STREAK`, `SPRAY`).\n- **Nose, hood and windshield front:** stuck bits of rubber and small chips (`PELT`).\n- **Contact:** tire rings on both sides, light wall and side scrapes, and nose-to-tail rubs on both bumpers (`RUB`/`RUBS`, `SCRAPE`/`SCRAPES`, `BUMPER`).\n- **Pit stop and exhaust:** soot behind the tailpipes on the right, a fuel run under the filler, and hand smudges on the hood pins and window sill (`SOOT`, `FUEL`, `HANDS`).\n- **Glass:** dust with hand-wiped arcs (`SCREEN`).\n- **Wheels:** scrubbed tread, scuffed sidewalls, chalked LF/RF/LR/RR marks, brake dust and grooved rotors (`TREAD`, `SIDEWALL`, `BRAKE_DUST`, `ROTOR`).\n- **Underneath:** grime, drag scrapes and heat-browned exhaust (`GEAR`, `PIPE_HEAT`).\n- **Cockpit:** boot scuffs, worn door bars, stitched seat and belts, and a dusty dash (`METAL`, `CAGE`, `CLOTH`, `CABIN`).\n\nLamps, gauges, lug nuts, small hardware and faces nobody can see are left clean.\n\n## Things to know\n- **Your renderer has to apply the texture.** glTF has no slot for it, so other viewers show the car clean. Multiply the base color by twice the texture, using the second UV set. The images in `renders/` already do this.\n- **Marks are faint on the darkest colors.** The texture can at most double a color's brightness, so dust on the slate panels and the tire chalk is subtle.\n- **One tire ring crosses the \"Claude\" on the right door.** I kept it because it looks natural there; remove the first entry in `RUBS` if you want the sponsor clear.\n- **Texture size was my call.** With no on-screen size given, I matched it to the closest renders. Lower `DETAIL_DENSITY` for a smaller texture.\n\nI also added four views to `render.py`: the right side, a rear wheel, the hood and the underside.",
+      "glb": "model.glb",
+      "detail": "model-detail.png",
+      "triangles": 99054,
+      "draw_calls": 12
+    }
+  ]
+}

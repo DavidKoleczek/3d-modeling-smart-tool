@@ -1,0 +1,10 @@
+# Intermediate evaluation stage outputs (kept locally, not committed)
+evaluations/results/**/stages/
+evaluations/**/__pycache__/
+
+# Website build and dependencies
+website/node_modules/
+website/dist/
+website/.astro/
+
+.DS_Store

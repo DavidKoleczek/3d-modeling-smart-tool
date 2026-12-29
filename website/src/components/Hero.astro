@@ -1,0 +1,540 @@
+---
+import { getImage } from "astro:assets";
+import Icon from "./Icon.astro";
+import Wordmark from "./Wordmark.astro";
+import demoPoster from "../assets/demo-poster.webp";
+import { DEMO_VIDEO_URL, INSTALL_PROMPT, RELEASES_URL, REPO_URL } from "../lib/site";
+
+const posterImage = await getImage({
+  src: demoPoster,
+  width: 1280,
+  format: "webp",
+});
+---
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="container hero__grid">
+    <div class="hero__copy">
+      <Wordmark id="hero-title" size="display" as="h1" class="hero__title" />
+      <p class="hero__lead">
+        Describe a 3D model. Watch it get built.<br />Point at what to change.
+      </p>
+
+      <div class="install-card" data-install-card data-mode="agent" data-copy-container>
+        <div class="install-card__tabs" role="tablist" aria-label="Install method">
+          <button
+            type="button"
+            role="tab"
+            class="install-card__tab"
+            data-install-tab="windows"
+            aria-selected="false"
+            aria-controls="install-pane-windows"
+            id="install-tab-windows"
+          >
+            <Icon name="monitor" size={14} />
+            <span>Windows</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="install-card__tab"
+            data-install-tab="agent"
+            aria-selected="true"
+            aria-controls="install-pane-agent"
+            id="install-tab-agent"
+          >
+            <Icon name="terminal" size={14} />
+            <span>Agent <span class="install-card__tab-note">(Other Platforms)</span></span>
+          </button>
+        </div>
+
+        <div class="install-card__body">
+          <div
+            id="install-pane-windows"
+            role="tabpanel"
+            aria-labelledby="install-tab-windows"
+            class="install-card__pane install-card__pane--windows"
+            data-install-pane="windows"
+            aria-hidden="true"
+          >
+            <p class="install-card__win-text">
+              Install the app from{" "}
+              <a
+                class="install-card__link"
+                href={RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                GitHub
+              </a>
+            </p>
+          </div>
+
+          <div
+            id="install-pane-agent"
+            role="tabpanel"
+            aria-labelledby="install-tab-agent"
+            class="install-card__pane install-card__pane--agent"
+            data-install-pane="agent"
+            data-copy-prompt={INSTALL_PROMPT}
+            aria-hidden="false"
+          >
+            <p class="install-card__prompt">
+              Go to{" "}
+              <a
+                class="install-card__url"
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {REPO_URL}
+              </a>{" "}
+              and install it.{" "}
+              <button
+                type="button"
+                class="install-card__copy"
+                data-copy-trigger
+                aria-label="Copy install prompt"
+                title="Copy prompt"
+              >
+                <Icon name="copy" size={14} class="install-card__icon--copy" />
+                <Icon name="check" size={14} class="install-card__icon--check" />
+              </button>
+            </p>
+          </div>
+        </div>
+        <span class="sr-only" role="status" aria-live="polite" data-copy-status></span>
+      </div>
+
+      {/* Sync OS default before first paint so Windows visitors see Windows without layout shift or flash. */}
+      <script is:inline>
+        (() => {
+          const card = document.querySelector("[data-install-card]");
+          if (!card) return;
+          const uaData = navigator.userAgentData;
+          const isWindows =
+            uaData && typeof uaData.platform === "string"
+              ? /win/i.test(uaData.platform)
+              : /win/i.test(navigator.platform || navigator.userAgent || "");
+          const mode = isWindows ? "windows" : "agent";
+          card.dataset.mode = mode;
+          card.querySelectorAll("[data-install-tab]").forEach((tab) => {
+            tab.setAttribute("aria-selected", tab.dataset.installTab === mode ? "true" : "false");
+          });
+          card.querySelectorAll("[data-install-pane]").forEach((pane) => {
+            pane.setAttribute("aria-hidden", pane.dataset.installPane === mode ? "false" : "true");
+          });
+        })();
+      </script>
+    </div>
+
+    <div class="hero__media">
+      <div class="video-frame">
+        <video
+          class="video-frame__video"
+          data-hero-video
+          src={DEMO_VIDEO_URL}
+          poster={posterImage.src}
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+        >
+          <a href={DEMO_VIDEO_URL} target="_blank" rel="noopener noreferrer">
+            Watch the 3D Modeling demo video
+          </a>
+        </video>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const installCards = document.querySelectorAll<HTMLElement>("[data-install-card]");
+
+  installCards.forEach((card) => {
+    const tabs = Array.from(card.querySelectorAll<HTMLButtonElement>("[data-install-tab]"));
+    const panes = Array.from(card.querySelectorAll<HTMLElement>("[data-install-pane]"));
+
+    const setMode = (mode: string) => {
+      card.dataset.mode = mode;
+      tabs.forEach((tab) => {
+        tab.setAttribute("aria-selected", tab.dataset.installTab === mode ? "true" : "false");
+      });
+      panes.forEach((pane) => {
+        pane.setAttribute("aria-hidden", pane.dataset.installPane === mode ? "false" : "true");
+      });
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.installTab;
+        if (mode) setMode(mode);
+      });
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const next = tab.dataset.installTab === "windows" ? "agent" : "windows";
+        setMode(next);
+        tabs.find((item) => item.dataset.installTab === next)?.focus();
+      });
+    });
+  });
+
+  const fallbackCopy = (text: string) => {
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.opacity = "0";
+    document.body.appendChild(helper);
+    helper.select();
+    document.execCommand("copy");
+    helper.remove();
+  };
+
+  const copyAreas = document.querySelectorAll<HTMLElement>("[data-copy-prompt]");
+
+  copyAreas.forEach((area) => {
+    let resetTimer: number | undefined;
+    const trigger = area.querySelector<HTMLButtonElement>("[data-copy-trigger]");
+
+    const doCopy = async () => {
+      const prompt = area.dataset.copyPrompt;
+      if (!prompt) return;
+
+      const status = area
+        .closest("[data-copy-container]")
+        ?.querySelector<HTMLElement>("[data-copy-status]");
+
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(prompt);
+        } else {
+          fallbackCopy(prompt);
+        }
+      } catch {
+        fallbackCopy(prompt);
+      }
+
+      area.dataset.copied = "true";
+      if (trigger) trigger.title = "Copied";
+      if (status) status.textContent = "Install prompt copied to clipboard.";
+
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        delete area.dataset.copied;
+        if (trigger) trigger.title = "Copy prompt";
+        if (status) status.textContent = "";
+      }, 1800);
+    };
+
+    area.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("a")) return;
+      const isTrigger = Boolean(target?.closest("[data-copy-trigger]"));
+      if (!isTrigger && window.getSelection()?.toString()) return;
+      void doCopy();
+    });
+  });
+
+  // Skip the opening wordmark title card on initial load so the hero opens directly on the app demo.
+  const heroVideo = document.querySelector<HTMLVideoElement>("[data-hero-video]");
+  if (heroVideo) {
+    const startAtDemo = () => {
+      if (heroVideo.currentTime < 3.2 && heroVideo.duration > 4) {
+        heroVideo.currentTime = 3.2;
+      }
+    };
+    if (heroVideo.readyState >= 1) {
+      startAtDemo();
+    } else {
+      heroVideo.addEventListener("loadedmetadata", startAtDemo, { once: true });
+    }
+  }
+</script>
+
+<style>
+  .hero {
+    background-color: var(--panel);
+    padding-top: clamp(22px, 3.6vw, 49px);
+    padding-bottom: clamp(40px, 5.4vw, 76px);
+  }
+
+  .hero__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+    gap: clamp(28px, 4vw, 52px);
+    align-items: center;
+  }
+
+  .hero__copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .hero__lead {
+    margin: 14px 0 0;
+    max-width: 42ch;
+    font-size: clamp(1.0625rem, 1.35vw, 1.25rem);
+    line-height: 1.48;
+    font-weight: 400;
+    color: var(--ink-muted);
+  }
+
+  .install-card {
+    width: 100%;
+    max-width: 540px;
+    margin-top: 22px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-lg);
+    background-color: var(--panel);
+    overflow: hidden;
+  }
+
+  .install-card__tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    background-color: var(--panel);
+  }
+
+  .install-card__tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    background-color: var(--panel);
+    color: var(--ink-muted);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .install-card__tab-note {
+    font-weight: 400;
+  }
+
+  .install-card__tab + .install-card__tab {
+    border-left: 1px solid var(--line);
+  }
+
+  .install-card__tab:hover {
+    background-color: var(--hover);
+    color: var(--ink);
+  }
+
+  .install-card__tab[aria-selected="true"] {
+    background-color: var(--accent-soft);
+    color: var(--ink);
+    box-shadow: inset 0 -2px 0 var(--accent-ink);
+  }
+
+  .install-card__tab:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    z-index: 1;
+  }
+
+  .install-card__body {
+    display: grid;
+    background-color: var(--field);
+  }
+
+  .install-card__pane {
+    grid-area: 1 / 1;
+    padding: 10px 14px;
+    transition: opacity var(--transition-fast);
+  }
+
+  .install-card__pane--windows {
+    display: flex;
+    align-items: center;
+  }
+
+  .install-card__win-text {
+    margin: 0;
+    font-size: 14px;
+    line-height: 22px;
+    color: var(--ink);
+  }
+
+  .install-card__link {
+    color: var(--accent-ink);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    transition: color var(--transition-fast);
+  }
+
+  .install-card__link:hover {
+    color: var(--ink);
+  }
+
+  .install-card__pane--agent {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    transition:
+      opacity var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .install-card__pane--agent:hover {
+    background-color: var(--hover);
+  }
+
+  .install-card__copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--ink-muted);
+    vertical-align: -3px;
+    cursor: pointer;
+    transition: color var(--transition-fast);
+  }
+
+  .install-card__pane--agent:hover .install-card__copy,
+  .install-card__copy:hover,
+  .install-card__pane--agent[data-copied="true"] .install-card__copy {
+    color: var(--ink);
+  }
+
+  .install-card__copy :global(.install-card__icon--check) {
+    display: none;
+  }
+
+  .install-card__pane--agent[data-copied="true"] .install-card__copy :global(.install-card__icon--copy) {
+    display: none;
+  }
+
+  .install-card__pane--agent[data-copied="true"] .install-card__copy :global(.install-card__icon--check) {
+    display: block;
+  }
+
+  .install-card__prompt {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .install-card__url {
+    color: var(--accent-ink);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .install-card__url:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+
+  /* Keep both panes in layout so switching modes never changes card height. */
+  .install-card[data-mode="windows"] .install-card__pane--agent,
+  .install-card[data-mode="agent"] .install-card__pane--windows {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .install-card[data-mode="windows"] .install-card__pane--windows,
+  .install-card[data-mode="agent"] .install-card__pane--agent {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .hero__media {
+    width: 100%;
+  }
+
+  .video-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background-color: var(--canvas);
+    overflow: hidden;
+  }
+
+  .video-frame__video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background-color: var(--canvas);
+  }
+
+  @media (max-width: 960px) {
+    .hero {
+      padding-top: 20px;
+      padding-bottom: 38px;
+    }
+
+    .hero__grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+
+    .install-card {
+      max-width: none;
+      margin-top: 20px;
+    }
+  }
+
+  @media (max-width: 1120px) {
+    .install-card__url {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  @media (max-width: 540px) {
+    .hero__lead {
+      margin-top: 12px;
+    }
+
+    .install-card__pane {
+      padding: 10px 12px;
+    }
+
+    .install-card__prompt {
+      font-size: 11.5px;
+      overflow-wrap: anywhere;
+    }
+  }
+  @media (max-width: 460px) {
+    .install-card__tabs {
+      grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+    }
+
+    .install-card__tab {
+      padding: 0 8px;
+      gap: 5px;
+      font-size: 11.5px;
+    }
+  }
+</style>

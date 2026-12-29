@@ -1,0 +1,29 @@
+title = "Claymation alligator"
+name = "claymation-alligator"
+timeout_seconds = 7200
+
+[budgets]
+max_triangles = 50000
+max_draw_calls = "none"
+screen_size = "none"
+
+[[calls]]
+mode = "shape"
+references = ["assets/claymation-alligator.png"]
+prompt = """
+Create a model that looks just like the alligator in the reference image.
+"""
+
+[[calls]]
+mode = "color"
+references = ["assets/claymation-alligator.png"]
+prompt = """
+Color the alligator to match the reference image.
+"""
+
+[[calls]]
+mode = "detail"
+references = ["assets/claymation-alligator.png"]
+prompt = """
+Give the alligator the handmade clay surface it has in the reference image. Compare it with the image from the same four angles, and keep improving it until it looks just like it.
+"""

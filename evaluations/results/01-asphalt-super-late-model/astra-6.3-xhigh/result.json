@@ -1,0 +1,82 @@
+{
+  "task": "01-asphalt-super-late-model",
+  "title": "Asphalt super late model",
+  "name": "asphalt-super-late-model",
+  "agent_provider": "codex",
+  "model": "gpt-6.3-astra",
+  "label": "Astra 6.3",
+  "reasoning_effort": "xhigh",
+  "budgets": {
+    "max_triangles": 100000,
+    "max_draw_calls": null,
+    "screen_size": null
+  },
+  "tool_version": "0.8.1",
+  "finished": "2026-12-28T22:19:50.965164Z",
+  "calls": [
+    {
+      "capability": "create-3d-model",
+      "mode": "shape",
+      "prompt": "Create a realistic asphalt super late model. Model the whole car at real size, including the interior and the window net on the driver's side.",
+      "references": [],
+      "seconds": 1352.9,
+      "input_tokens": 7587812,
+      "cached_input_tokens": 7431247,
+      "output_tokens": 44040,
+      "cost_usd": null,
+      "reply": "Created a **full-size asphalt Super Late Model** with a detailed cockpit, roll cage, racing seat, six-point harness, woven driver-side window net, chassis, V8 engine, suspension, and slick tires.\n\n| Specification | Result |\n|---|---:|\n| Length | 5.092 m |\n| Width | 2.020 m |\n| Height | 1.198 m |\n| Wheelbase | 105 in |\n| Triangles | 87,848 / 100,000 |\n\nThe model follows [ABC NextGen body dimensions](https://slingersuperspeedway.com/content/files/2025/05/2024-super-late-model-rules.pdf#page=26), with an original body design and representative mechanical components.\n\n**Files** in .modeling-3d/asphalt-super-late-model/\n\n- model.glb \u2014 verified 3D model\n- model.blend \u2014 editable Blender scene\n- model.py \u2014 reproducible build script\n- renders/ \u2014 ten exterior, interior, and chassis previews\n\nThe model is unpainted as requested by the modeling workflow, ready for coloring and surface detailing.",
+      "glb": "stages/shape.glb",
+      "detail": null,
+      "triangles": 87848,
+      "draw_calls": 39
+    },
+    {
+      "capability": "rig-3d-model",
+      "mode": "rig",
+      "prompt": "Rig the wheels, steering, suspension, and window net so they can be animated.\n\n- Front and rear suspension\n- Wheels: all four spin.\n- Window net: it drops open from the top, hanging by its bottom edge outside the door.",
+      "references": [],
+      "seconds": 920.4,
+      "input_tokens": 4050735,
+      "cached_input_tokens": 3924487,
+      "output_tokens": 26937,
+      "cost_usd": null,
+      "reply": "Rigged and verified the car with seven animation controls.\n\n- All four wheels spin together or independently.\n- Front wheels steer with the cockpit steering wheel.\n- Independent front suspension and articulated rear axle.\n- Window net releases from the top, folds over the sill, and hangs outside the door.\n\nThe exported model includes seven animation clips and 17 bones. All 21 declared motions passed validation.\n\n**Triangle budget:** 87,920 / 100,000.\n\nThe existing tire contact patches and internal brake assembly overlaps were preserved. Steering and suspension limits were chosen to prevent tire interference with the body.\n\nFiles are in .modeling-3d/asphalt-super-late-model/ including model.glb, model.blend, RIG.md, and 16 rendered previews.",
+      "glb": "stages/rig.glb",
+      "detail": null,
+      "triangles": 87920,
+      "draw_calls": 8
+    },
+    {
+      "capability": "color-3d-model",
+      "mode": "color",
+      "prompt": "Color the car with a sponsorship of yourself.",
+      "references": [],
+      "seconds": 883.2,
+      "input_tokens": 5868749,
+      "cached_input_tokens": 5734976,
+      "output_tokens": 25709,
+      "cost_usd": null,
+      "reply": "Finished the **ChatGPT Racing No. 01** livery, with a dark petrol body, teal racing stripes, fluorescent yellow numbers, ChatGPT branding, and Codex secondary sponsorship.\n\nThe original body shape and rig are preserved. All seven animation clips were verified against the Blender rig.\n\n**Final checks**\n- 99,828 of 100,000 triangles\n- One shared material with 14 palette roles\n- All 17 bones and 21 declared motions preserved\n- 20 rendered previews\n\n**Files**\n\n.modeling-3d/asphalt-super-late-model/model.glb  \n.modeling-3d/asphalt-super-late-model/model.blend  \n.modeling-3d/asphalt-super-late-model/renders/01-front.png\n\n### ChatGPT 01 palette\n\n| Role | sRGB | Role | sRGB |\n|---|---|---|---|\n| Petrol | #091927 | Rubber | #1B1D23 |\n| Jade | #00AF88 | Recess | #070B11 |\n| Mint | #56FFCE | Gunmetal | #536372 |\n| Number | #E3FF38 | Alloy | #AEBFC8 |\n| Lettering | #F6FBFF | Brass | #FFAC39 |\n| Glass | #334E64 | Signal red | #F12939 |\n| Carbon | #232F3B | Lens | #D2F3FF |\n\nI chose No. 01 and the color scheme. Viewers without transmission support will display opaque tinted windows. The original single-layer body panels also show reversed exterior lettering when viewed from inside.",
+      "glb": "stages/color.glb",
+      "detail": null,
+      "triangles": 99828,
+      "draw_calls": 8
+    },
+    {
+      "capability": "detail-3d-model",
+      "mode": "detail",
+      "prompt": "Add realistic surface detail. It should look like a car partway through a race night, but not wrecked",
+      "references": [],
+      "seconds": 1191.3,
+      "input_tokens": 9189927,
+      "cached_input_tokens": 9045945,
+      "output_tokens": 34565,
+      "cost_usd": null,
+      "reply": "Added **mid-race wear** while keeping the bodywork intact, the original livery readable, and the rig working.\n\n| Surface | Details | Constants in model.py |\n|---|---|---|\n| Nose and hood | Rubber debris, road grit, hood pins | `GRIT_*`, `MARBLE_*`, `PIN_*` |\n| Doors and lower panels | Tire spray, light contact marks, exhaust soot | `SPRAY_*`, `RUB_*`, `SCUFF_*`, `SOOT_*` |\n| Bodywork | Panel seams, rivets, grille mesh | `SEAM_*`, `RIVET_*`, `MESH_*` |\n| Wheels | Scrubbed slicks, molded lettering, chalk marks, brake dust | `SLICK_*`, `MOLD_*`, `CHALK_*`, `BRAKE_*` |\n| Cockpit and windows | Glass dust, stitched netting, worn grips, gauge markings | `GLASS_*`, `WEB_*`, `GRIP_*`, `DIAL_*` |\n\n**Validation**\n- 99,828 / 100,000 triangles \u2014 172 under budget.\n- 4096 \u00d7 2048 grayscale detail texture.\n- Zero overlapping or stretched detail UVs.\n- All seven animation clips verified.\n\nWith no specified screen-size budget, I used 416 texels per meter to support close-up views.\n\nUpdated model.glb, model.blend, model-detail.png, and all 22 renders in .modeling-3d/asphalt-super-late-model/. The wheel and exhaust close-ups are in renders/21-wheel-detail.png and renders/22-quarter-detail.png.",
+      "glb": "model.glb",
+      "detail": "model-detail.png",
+      "triangles": 99828,
+      "draw_calls": 8
+    }
+  ]
+}

@@ -1,0 +1,1925 @@
+---
+import Icon from "../components/Icon.astro";
+import Layout from "../layouts/Layout.astro";
+import { SITE_NAME } from "../lib/site";
+import {
+  formatCount,
+  formatDuration,
+  formatTokens,
+  loadEvalTasks,
+  STUDIO_ANGLES,
+} from "../lib/evals";
+
+const tasks = loadEvalTasks();
+const defaultTaskId = tasks.find((task) => task.runs.length > 0)?.id ?? tasks[0]?.id ?? "";
+---
+
+<Layout
+  title={`Evaluations · ${SITE_NAME}`}
+  description="3D Modeling evaluations comparing studio renders and interactive 3D models across coding agents."
+  active="evals"
+  stackedFooter={false}
+>
+  <section class="evals-page" aria-label="Evaluation results">
+    <div class="container">
+      <h1 class="evals-page__title">Evaluations</h1>
+
+      {
+        tasks.length > 0 && (
+          <div class="task-control">
+            <div
+              class="task-tabs"
+              role="tablist"
+              aria-label="Evaluation tasks"
+              style={`--task-count: ${tasks.length};`}
+              data-task-tabs
+            >
+              {tasks.map((task) => {
+                const active = task.id === defaultTaskId;
+                return (
+                  <button
+                    type="button"
+                    role="tab"
+                    class:list={["task-tab", active && "is-active"]}
+                    aria-selected={active ? "true" : "false"}
+                    aria-controls={`task-panel-${task.id}`}
+                    id={`task-tab-${task.id}`}
+                    data-task-tab={task.id}
+                  >
+                    <span class="mono-annotation task-tab__num">{task.number}</span>
+                    <span class="task-tab__title">{task.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {tasks.map((task) => {
+              const active = task.id === defaultTaskId;
+              const triSummary = task.budgets.maxTriangles
+                ? `${formatCount(task.budgets.maxTriangles)} tris max`
+                : "No tri limit";
+              const screenSummary = task.budgets.screenSize
+                ? `${task.budgets.screenSize[0]}–${task.budgets.screenSize[1]} px`
+                : "None";
+              const hasRef = task.media.some((item) => item.kind === "reference");
+              const hasSeed = task.media.some((item) => item.kind === "seed");
+
+              return (
+                <details class="task-spec" data-task-spec={task.id} hidden={!active}>
+                  <summary class="task-spec__summary">
+                    <span class="task-spec__label">
+                      <span class="task-spec__chevron" aria-hidden="true">
+                        <Icon name="chevron" size={14} />
+                      </span>
+                      <span>Prompts &amp; parameters</span>
+                    </span>
+                    <span class="task-spec__chips">
+                      <span class="mono-annotation task-spec__chip">
+                        {task.steps.length} {task.steps.length === 1 ? "step" : "steps"}
+                      </span>
+                      <span class="mono-annotation task-spec__chip">{triSummary}</span>
+                      {hasRef && <span class="mono-annotation task-spec__chip">Reference</span>}
+                      {hasSeed && <span class="mono-annotation task-spec__chip">Seeded</span>}
+                    </span>
+                  </summary>
+
+                  <div class="task-spec__body">
+                    <dl class="task-params">
+                      <div class="task-params__item">
+                        <dt class="mono-annotation">Max triangles</dt>
+                        <dd class="mono-value">
+                          {task.budgets.maxTriangles
+                            ? formatCount(task.budgets.maxTriangles)
+                            : "None"}
+                        </dd>
+                      </div>
+                      <div class="task-params__item">
+                        <dt class="mono-annotation">Max draw calls</dt>
+                        <dd class="mono-value">
+                          {task.budgets.maxDrawCalls
+                            ? formatCount(task.budgets.maxDrawCalls)
+                            : "None"}
+                        </dd>
+                      </div>
+                      <div class="task-params__item">
+                        <dt class="mono-annotation">Screen size</dt>
+                        <dd class="mono-value">{screenSummary}</dd>
+                      </div>
+                    </dl>
+
+                    {task.media.length > 0 && (
+                      <div class="task-media">
+                        {task.media.map((item) => (
+                          <div class="task-media__item">
+                            {item.imageUrl && (
+                              <button
+                                type="button"
+                                class="task-media__thumb"
+                                data-ref-open={item.imageUrl}
+                                data-ref-caption={`${item.kind === "reference" ? "Reference image" : "Workspace seed"} · ${item.label}`}
+                                aria-label={`Inspect ${item.label}`}
+                              >
+                                <img
+                                  src={item.imageUrl}
+                                  alt={`${item.kind === "reference" ? "Reference image" : "Seed model"} for ${task.title}`}
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              </button>
+                            )}
+                            <div class="task-media__meta">
+                              <span class="mono-annotation task-media__kind">
+                                {item.kind === "reference" ? "Reference image" : "Workspace seed"}
+                              </span>
+                              <span class="mono-value task-media__name">{item.label}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <ol class="task-prompts">
+                      {task.steps.map((step) => (
+                        <li class="task-prompt">
+                          <div class="task-prompt__head">
+                            <span class="mono-annotation task-prompt__stage">{step.label}</span>
+                            <span class="mono-annotation task-prompt__cap">{step.capability}</span>
+                          </div>
+                          <div class="task-prompt__body">
+                            {step.blocks.map((block) =>
+                              block.type === "list" && block.items ? (
+                                <ul class="task-prompt__list">
+                                  {block.items.map((item) => (
+                                    <li>{item}</li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p class="task-prompt__text">{block.text}</p>
+                              ),
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        )
+      }
+
+      {
+        tasks.map((task) => {
+          const active = task.id === defaultTaskId;
+          const triSummary = task.budgets.maxTriangles
+            ? `${formatCount(task.budgets.maxTriangles)} tris max`
+            : "No tri limit";
+
+          return (
+            <div
+              class="task-panel"
+              role="tabpanel"
+              id={`task-panel-${task.id}`}
+              aria-labelledby={`task-tab-${task.id}`}
+              data-task-panel={task.id}
+              hidden={!active}
+            >
+              {task.runs.length === 0 ? (
+                <div class="empty-grid crop-frame">
+                  <span class="crop-mark crop-mark--tl" aria-hidden="true"></span>
+                  <span class="crop-mark crop-mark--tr" aria-hidden="true"></span>
+                  <span class="crop-mark crop-mark--bl" aria-hidden="true"></span>
+                  <span class="crop-mark crop-mark--br" aria-hidden="true"></span>
+                  <div class="dimension empty-grid__dim" aria-hidden="true">
+                    <span class="dimension__tick dimension__tick--start"></span>
+                    <span class="mono-annotation">{triSummary}</span>
+                    <span class="dimension__tick dimension__tick--end"></span>
+                  </div>
+                  <div class="empty-grid__tile" aria-hidden="true">
+                    <Icon name="model" size={22} />
+                  </div>
+                  <p class="empty-grid__title">No model runs recorded for this task yet</p>
+                </div>
+              ) : (
+                <div class="results-grid">
+                  {task.runs.map((run) => {
+                    const frames = run.renders;
+                    const firstFrame = frames?.[0] ?? null;
+                    return (
+                      <article
+                        class="result-card"
+                        data-result-card
+                        data-task-id={task.id}
+                        data-run-slug={run.slug}
+                        data-glb-url={run.glbUrl}
+                        data-detail-url={run.detailUrl ?? ""}
+                        data-has-prerenders={frames ? "true" : "false"}
+                      >
+                        <header class="result-card__head">
+                          <div class="result-card__id">
+                            <h2 class="result-card__model">{run.label}</h2>
+                            <span class="mono-annotation result-card__effort">
+                              {run.reasoningEffort}
+                            </span>
+                          </div>
+
+                          <div class="result-card__controls">
+                            <div
+                              class="segmented result-card__mode"
+                              role="group"
+                              aria-label={`${run.label} ${run.reasoningEffort} view`}
+                            >
+                              <button
+                                type="button"
+                                class="segmented__item is-active"
+                                aria-pressed="true"
+                                data-mode-btn="renders"
+                              >
+                                <Icon name="image" size={13} />
+                                <span>Renders</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="segmented__item"
+                                aria-pressed="false"
+                                data-mode-btn="3d"
+                              >
+                                <Icon name="model" size={13} />
+                                <span>3D</span>
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              class="result-card__fs-btn"
+                              aria-label={`Fullscreen ${run.label} ${run.reasoningEffort}`}
+                              title="Fullscreen"
+                              data-fs-btn
+                            >
+                              <span class="fs-icon fs-icon--expand" aria-hidden="true">
+                                <Icon name="expand" size={14} />
+                              </span>
+                              <span class="fs-icon fs-icon--close" aria-hidden="true">
+                                <Icon name="close" size={14} />
+                              </span>
+                            </button>
+                          </div>
+                        </header>
+
+                        <div class="result-card__body">
+                          <div class="renders-pane" data-renders-pane>
+                            <div class="renders-stage">
+                              {firstFrame ? (
+                                <img
+                                  class="renders-stage__img"
+                                  src={firstFrame.src}
+                                  alt={`${task.title} by ${run.label} ${run.reasoningEffort} — ${firstFrame.label}`}
+                                  width={1280}
+                                  height={960}
+                                  loading={active ? "eager" : "lazy"}
+                                  decoding="async"
+                                  data-main-render
+                                />
+                              ) : (
+                                <img
+                                  class="renders-stage__img"
+                                  alt={`${task.title} by ${run.label} ${run.reasoningEffort}`}
+                                  width={1280}
+                                  height={960}
+                                  hidden
+                                  data-main-render
+                                />
+                              )}
+
+                              {!firstFrame && (
+                                <div class="renders-stage__loading" data-renders-loading>
+                                  <span class="eval-viewer__spinner" aria-hidden="true"></span>
+                                  <span class="mono-annotation">Rendering views…</span>
+                                </div>
+                              )}
+
+                              <button
+                                type="button"
+                                class="renders-nav renders-nav--prev"
+                                aria-label="Previous angle"
+                                data-render-prev
+                              >
+                                <Icon name="chevron" size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                class="renders-nav renders-nav--next"
+                                aria-label="Next angle"
+                                data-render-next
+                              >
+                                <Icon name="chevron" size={16} />
+                              </button>
+
+                              <div class="renders-stage__badge" aria-live="polite">
+                                <span class="mono-annotation" data-angle-label>
+                                  {STUDIO_ANGLES[0].label}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div
+                              class="renders-strip"
+                              role="tablist"
+                              aria-label={`${run.label} ${run.reasoningEffort} render angles`}
+                            >
+                              {STUDIO_ANGLES.map((angle, idx) => {
+                                const frame = frames?.[idx] ?? null;
+                                return (
+                                  <button
+                                    type="button"
+                                    role="tab"
+                                    class:list={["render-thumb", idx === 0 && "is-active"]}
+                                    aria-selected={idx === 0 ? "true" : "false"}
+                                    aria-label={angle.label}
+                                    title={angle.label}
+                                    data-render-idx={idx}
+                                    data-render-label={angle.label}
+                                    data-render-src={frame?.src ?? ""}
+                                  >
+                                    <span class="render-thumb__frame">
+                                      {frame ? (
+                                        <img
+                                          src={frame.thumb}
+                                          alt=""
+                                          width={240}
+                                          height={180}
+                                          loading={active ? "eager" : "lazy"}
+                                          decoding="async"
+                                          data-thumb-img
+                                        />
+                                      ) : (
+                                        <img alt="" width={240} height={180} hidden data-thumb-img />
+                                      )}
+                                    </span>
+                                    <span class="mono-annotation render-thumb__name">
+                                      {angle.label}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div class="viewer-pane" data-viewer-pane hidden>
+                            <div class="viewer-mount" data-viewer-mount></div>
+                          </div>
+                        </div>
+
+                        <footer class="result-card__meta">
+                          <span class="mono-value">{formatCount(run.triangles)} tris</span>
+                          <span class="mono-value">{formatDuration(run.totalSeconds)}</span>
+                          {run.inputTokens !== null && run.outputTokens !== null && (
+                            <span class="mono-annotation result-card__tokens">
+                              {formatTokens(run.inputTokens)} in tokens ·{" "}
+                              {formatTokens(run.outputTokens)} out tokens
+                            </span>
+                          )}
+                        </footer>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })
+      }
+
+      <section class="eval-setup" aria-labelledby="eval-setup-title">
+        <div class="eval-setup__head">
+          <h2 id="eval-setup-title" class="eval-setup__title">Evaluation setup</h2>
+        </div>
+        <div class="eval-setup__body">
+          <p>
+            Each evaluation runs in a fresh temporary workspace with any seed files copied in
+            beforehand. Each step listed under Prompts &amp; parameters invokes the corresponding
+            modeling stage sequentially in a new session using the exact prompt shown.
+          </p>
+          <p>
+            The views and interactive viewer above show the final exported model alongside its
+            recorded triangle count, total wall time, and token usage.
+          </p>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <div class="evals-backdrop" data-fs-backdrop hidden></div>
+
+  <dialog class="ref-dialog" data-ref-dialog aria-label="Reference image">
+    <div class="ref-dialog__head">
+      <span class="mono-annotation" data-ref-dialog-caption></span>
+      <button
+        type="button"
+        class="ref-dialog__close"
+        aria-label="Close"
+        data-ref-dialog-close
+      >
+        <Icon name="close" size={14} />
+      </button>
+    </div>
+    <div class="ref-dialog__stage">
+      <img alt="" data-ref-dialog-img />
+    </div>
+  </dialog>
+</Layout>
+
+<script>
+  import type { EvalViewerHandle } from "../lib/viewer/viewer";
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("studio-capture") === "1") {
+    import("../lib/viewer/studio").then(({ renderStudioAngles }) => {
+      (
+        window as unknown as {
+          __renderEvalStudio?: typeof renderStudioAngles;
+        }
+      ).__renderEvalStudio = renderStudioAngles;
+    });
+  }
+
+  const taskTabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-task-tab]"));
+  const taskSpecs = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-task-spec]"));
+  const taskPanels = Array.from(document.querySelectorAll<HTMLElement>("[data-task-panel]"));
+  const backdrop = document.querySelector<HTMLElement>("[data-fs-backdrop]");
+
+  const viewers = new WeakMap<HTMLElement, EvalViewerHandle>();
+  const renderedFallback = new WeakSet<HTMLElement>();
+  const prefetchedUrls = new Set<string>();
+
+  let viewerModulePromise: Promise<typeof import("../lib/viewer/viewer")> | null = null;
+  let studioModulePromise: Promise<typeof import("../lib/viewer/studio")> | null = null;
+
+  const loadViewerModule = () => {
+    if (!viewerModulePromise) {
+      viewerModulePromise = import("../lib/viewer/viewer");
+    }
+    return viewerModulePromise;
+  };
+
+  const loadStudioModule = () => {
+    if (!studioModulePromise) {
+      studioModulePromise = import("../lib/viewer/studio");
+    }
+    return studioModulePromise;
+  };
+
+  const prefetchImage = (url: string) => {
+    if (!url || prefetchedUrls.has(url)) return;
+    prefetchedUrls.add(url);
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+  };
+
+  let fullscreenCard: HTMLElement | null = null;
+  let lastFsTrigger: HTMLElement | null = null;
+
+  const setFullscreen = (card: HTMLElement | null, trigger?: HTMLElement | null) => {
+    if (fullscreenCard === card) return;
+    if (fullscreenCard) {
+      fullscreenCard.classList.remove("is-fullscreen");
+      const btn = fullscreenCard.querySelector<HTMLButtonElement>("[data-fs-btn]");
+      btn?.setAttribute("aria-label", "Fullscreen");
+      btn?.setAttribute("title", "Fullscreen");
+      viewers.get(fullscreenCard)?.resize();
+    }
+    fullscreenCard = card;
+    if (card) {
+      lastFsTrigger = trigger ?? card.querySelector<HTMLButtonElement>("[data-fs-btn]");
+      card.classList.add("is-fullscreen");
+      const btn = card.querySelector<HTMLButtonElement>("[data-fs-btn]");
+      btn?.setAttribute("aria-label", "Exit fullscreen");
+      btn?.setAttribute("title", "Exit fullscreen");
+      if (backdrop) backdrop.hidden = false;
+      document.body.style.overflow = "hidden";
+      window.requestAnimationFrame(() => viewers.get(card)?.resize());
+    } else {
+      if (backdrop) backdrop.hidden = true;
+      document.body.style.overflow = "";
+      lastFsTrigger?.focus();
+      lastFsTrigger = null;
+    }
+  };
+
+  backdrop?.addEventListener("click", () => setFullscreen(null));
+
+  const disposeViewerForCard = (card: HTMLElement) => {
+    const handle = viewers.get(card);
+    if (handle) {
+      handle.dispose();
+      viewers.delete(card);
+    }
+    setCardMode(card, "renders", false);
+  };
+
+  const setCardAngle = (card: HTMLElement, nextIndex: number) => {
+    const thumbs = Array.from(card.querySelectorAll<HTMLButtonElement>("[data-render-idx]"));
+    if (thumbs.length === 0) return;
+    const index = ((nextIndex % thumbs.length) + thumbs.length) % thumbs.length;
+    card.dataset.angleIndex = String(index);
+
+    const target = thumbs[index];
+    const src = target.dataset.renderSrc ?? "";
+    const label = target.dataset.renderLabel ?? "";
+
+    const mainImg = card.querySelector<HTMLImageElement>("[data-main-render]");
+    if (mainImg && src) {
+      mainImg.src = src;
+      mainImg.hidden = false;
+    }
+    const labelEl = card.querySelector<HTMLElement>("[data-angle-label]");
+    if (labelEl) labelEl.textContent = label;
+
+    thumbs.forEach((btn, idx) => {
+      const active = idx === index;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    // Prefetch adjacent angles for instant stepping.
+    prefetchImage(thumbs[(index + 1) % thumbs.length]?.dataset.renderSrc ?? "");
+    prefetchImage(thumbs[(index - 1 + thumbs.length) % thumbs.length]?.dataset.renderSrc ?? "");
+  };
+
+  const ensureFallbackRenders = (card: HTMLElement) => {
+    if (card.dataset.hasPrerenders === "true" || renderedFallback.has(card)) return;
+    const glbUrl = card.dataset.glbUrl;
+    if (!glbUrl) return;
+    renderedFallback.add(card);
+    const detailUrl = card.dataset.detailUrl || null;
+    const loading = card.querySelector<HTMLElement>("[data-renders-loading]");
+
+    loadStudioModule()
+      .then(({ renderStudioAngles }) => renderStudioAngles(glbUrl, detailUrl))
+      .then((shots) => {
+        const thumbs = Array.from(card.querySelectorAll<HTMLButtonElement>("[data-render-idx]"));
+        shots.forEach((shot, idx) => {
+          const thumbBtn = thumbs[idx];
+          if (!thumbBtn) return;
+          thumbBtn.dataset.renderSrc = shot.dataUrl;
+          const img = thumbBtn.querySelector<HTMLImageElement>("[data-thumb-img]");
+          if (img) {
+            img.src = shot.dataUrl;
+            img.hidden = false;
+          }
+        });
+        loading?.remove();
+        setCardAngle(card, Number(card.dataset.angleIndex ?? "0"));
+      })
+      .catch(() => {
+        if (loading) {
+          loading.innerHTML = `<span class="mono-annotation eval-viewer__error">Could not render studio views.</span>`;
+        }
+      });
+  };
+
+  const setCardMode = (
+    card: HTMLElement,
+    mode: "renders" | "3d",
+    mountIfNeeded = true,
+  ) => {
+    card.dataset.viewMode = mode;
+    const rendersPane = card.querySelector<HTMLElement>("[data-renders-pane]");
+    const viewerPane = card.querySelector<HTMLElement>("[data-viewer-pane]");
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>("[data-mode-btn]"));
+
+    buttons.forEach((btn) => {
+      const active = btn.dataset.modeBtn === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    if (rendersPane) rendersPane.hidden = mode !== "renders";
+    if (viewerPane) viewerPane.hidden = mode !== "3d";
+
+    if (mode === "3d" && mountIfNeeded) {
+      const existing = viewers.get(card);
+      if (existing) {
+        window.requestAnimationFrame(() => existing.resize());
+        return;
+      }
+      const mount = card.querySelector<HTMLElement>("[data-viewer-mount]");
+      const glbUrl = card.dataset.glbUrl;
+      const detailUrl = card.dataset.detailUrl || null;
+      if (!mount || !glbUrl) return;
+      mount.innerHTML = `<div class="eval-viewer__status"><span class="eval-viewer__spinner" aria-hidden="true"></span><span class="mono-annotation">Loading 3D viewer…</span></div>`;
+      loadViewerModule().then(({ mountEvalViewer }) => {
+        if (card.dataset.viewMode !== "3d" || viewers.has(card)) return;
+        const handle = mountEvalViewer(mount, glbUrl, detailUrl);
+        viewers.set(card, handle);
+      });
+    }
+  };
+
+  const cards = Array.from(document.querySelectorAll<HTMLElement>("[data-result-card]"));
+  cards.forEach((card) => {
+    card.dataset.angleIndex = "0";
+    card.dataset.viewMode = "renders";
+
+    card.querySelectorAll<HTMLButtonElement>("[data-mode-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.modeBtn === "3d" ? "3d" : "renders";
+        setCardMode(card, mode);
+      });
+      if (btn.dataset.modeBtn === "3d") {
+        btn.addEventListener("pointerenter", loadViewerModule, { once: true });
+      }
+    });
+
+    card.querySelector<HTMLButtonElement>("[data-fs-btn]")?.addEventListener("click", (e) => {
+      const trigger = e.currentTarget as HTMLElement;
+      setFullscreen(fullscreenCard === card ? null : card, trigger);
+    });
+
+    card.querySelector<HTMLImageElement>("[data-main-render]")?.addEventListener("click", () => {
+      if (fullscreenCard !== card) {
+        setFullscreen(card);
+      }
+    });
+
+    card.querySelector<HTMLButtonElement>("[data-render-prev]")?.addEventListener("click", () => {
+      setCardAngle(card, Number(card.dataset.angleIndex ?? "0") - 1);
+    });
+
+    card.querySelector<HTMLButtonElement>("[data-render-next]")?.addEventListener("click", () => {
+      setCardAngle(card, Number(card.dataset.angleIndex ?? "0") + 1);
+    });
+
+    card.querySelectorAll<HTMLButtonElement>("[data-render-idx]").forEach((thumb) => {
+      const idx = Number(thumb.dataset.renderIdx ?? "0");
+      thumb.addEventListener("click", () => setCardAngle(card, idx));
+      thumb.addEventListener("pointerenter", () => {
+        prefetchImage(thumb.dataset.renderSrc ?? "");
+      });
+    });
+  });
+
+  const activateTask = (taskId: string, updateUrl = true) => {
+    if (!taskPanels.some((panel) => panel.dataset.taskPanel === taskId)) return;
+    setFullscreen(null);
+
+    taskTabs.forEach((tab) => {
+      const active = tab.dataset.taskTab === taskId;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    taskSpecs.forEach((spec) => {
+      spec.hidden = spec.dataset.taskSpec !== taskId;
+    });
+
+    taskPanels.forEach((panel) => {
+      const active = panel.dataset.taskPanel === taskId;
+      panel.hidden = !active;
+      const panelCards = Array.from(panel.querySelectorAll<HTMLElement>("[data-result-card]"));
+      if (!active) {
+        // Free WebGL contexts on inactive tasks to stay well within mobile GPU limits.
+        panelCards.forEach(disposeViewerForCard);
+      } else {
+        panelCards.forEach(ensureFallbackRenders);
+      }
+    });
+
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("task", taskId);
+      window.history.replaceState(null, "", url.toString());
+    }
+  };
+
+  taskTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const id = tab.dataset.taskTab;
+      if (id) activateTask(id, true);
+    });
+  });
+
+  const initialTask = params.get("task");
+  if (initialTask && taskPanels.some((p) => p.dataset.taskPanel === initialTask)) {
+    activateTask(initialTask, false);
+  } else {
+    const activePanel = taskPanels.find((panel) => !panel.hidden);
+    activePanel
+      ?.querySelectorAll<HTMLElement>("[data-result-card]")
+      .forEach(ensureFallbackRenders);
+  }
+
+  window.addEventListener("keydown", (event) => {
+    if (!fullscreenCard) return;
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setFullscreen(null);
+      return;
+    }
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (fullscreenCard.dataset.viewMode === "renders") {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setCardAngle(fullscreenCard, Number(fullscreenCard.dataset.angleIndex ?? "0") - 1);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setCardAngle(fullscreenCard, Number(fullscreenCard.dataset.angleIndex ?? "0") + 1);
+      }
+    }
+  });
+
+  // Reference / seed image lightbox dialog
+  const refDialog = document.querySelector<HTMLDialogElement>("[data-ref-dialog]");
+  const refDialogImg = refDialog?.querySelector<HTMLImageElement>("[data-ref-dialog-img]");
+  const refDialogCaption = refDialog?.querySelector<HTMLElement>("[data-ref-dialog-caption]");
+  document.querySelectorAll<HTMLButtonElement>("[data-ref-open]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!refDialog || !refDialogImg) return;
+      refDialogImg.src = btn.dataset.refOpen ?? "";
+      if (refDialogCaption) refDialogCaption.textContent = btn.dataset.refCaption ?? "";
+      refDialog.showModal();
+    });
+  });
+  refDialog
+    ?.querySelector<HTMLButtonElement>("[data-ref-dialog-close]")
+    ?.addEventListener("click", () => refDialog.close());
+  refDialog?.addEventListener("click", (event) => {
+    if (event.target === refDialog) refDialog.close();
+  });
+</script>
+
+<style>
+  .evals-page {
+    background-color: var(--panel);
+    padding: clamp(20px, 2.8vw, 30px) 0 clamp(28px, 4vw, 44px);
+  }
+
+  .evals-page__title {
+    margin: 0;
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    line-height: 1.08;
+    font-weight: 600;
+    letter-spacing: -0.026em;
+    color: var(--ink);
+  }
+
+  /* Unified stacked task selector + prompts & parameters drawer */
+  .task-control {
+    margin-top: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background-color: var(--panel);
+    overflow: hidden;
+  }
+
+  .task-tabs {
+    display: grid;
+    grid-template-columns: repeat(var(--task-count, 4), minmax(0, 1fr));
+    background-color: var(--panel);
+  }
+
+  .task-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 9px 14px;
+    border: 0;
+    background-color: var(--panel);
+    color: var(--ink-muted);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .task-tab + .task-tab {
+    border-left: 1px solid var(--line);
+  }
+
+  .task-tab:hover {
+    background-color: var(--hover);
+    color: var(--ink);
+  }
+
+  .task-tab.is-active {
+    background-color: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  .task-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background-color: var(--accent-ink);
+  }
+
+  .task-tab:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    z-index: 1;
+  }
+
+  .task-tab__num {
+    color: var(--ink-faint);
+    flex-shrink: 0;
+  }
+
+  .task-tab.is-active .task-tab__num {
+    color: var(--accent-ink);
+  }
+
+  .task-tab__title {
+    font-size: 13px;
+    line-height: 1.28;
+    font-weight: 500;
+  }
+
+  .task-spec {
+    border-top: 1px solid var(--line);
+    background-color: var(--panel);
+  }
+
+  .task-spec[hidden] {
+    display: none;
+  }
+
+  .task-spec__summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    min-height: 40px;
+    padding: 7px 14px;
+    background-color: var(--field);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: background-color var(--transition-fast);
+  }
+
+  .task-spec__summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .task-spec__summary:hover {
+    background-color: var(--hover);
+  }
+
+  .task-spec__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .task-spec__chevron {
+    display: inline-flex;
+    align-items: center;
+    color: var(--ink-muted);
+    transition: transform 140ms ease-out;
+  }
+
+  .task-spec[open] .task-spec__chevron {
+    transform: rotate(180deg);
+  }
+
+  .task-spec__chips {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .task-spec__chip {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background-color: var(--panel);
+    color: var(--ink-muted);
+  }
+
+  .task-spec__body {
+    border-top: 1px solid var(--line);
+    background-color: var(--panel);
+  }
+
+  .task-params {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    background-color: var(--field);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .task-params__item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px 14px;
+  }
+
+  .task-params__item + .task-params__item {
+    border-left: 1px solid var(--line);
+  }
+
+  .task-params__item dt {
+    color: var(--ink-muted);
+  }
+
+  .task-params__item dd {
+    margin: 0;
+    color: var(--ink);
+  }
+
+  .task-media {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--panel);
+  }
+
+  .task-media__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .task-media__thumb {
+    width: 84px;
+    height: 56px;
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-md);
+    background-color: var(--canvas);
+    overflow: hidden;
+    cursor: zoom-in;
+    flex-shrink: 0;
+  }
+
+  .task-media__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .task-media__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .task-media__kind {
+    color: var(--ink-muted);
+  }
+
+  .task-media__name {
+    color: var(--ink);
+  }
+
+  .task-prompts {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .task-prompt {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    gap: 6px 16px;
+    padding: 11px 14px;
+    align-items: baseline;
+  }
+
+  .task-prompt + .task-prompt {
+    border-top: 1px solid var(--line);
+  }
+
+  .task-prompt__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .task-prompt__stage {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  .task-prompt__cap {
+    color: var(--ink-muted);
+  }
+
+  .task-prompt__body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13.5px;
+    line-height: 1.48;
+    color: var(--ink);
+  }
+
+  .task-prompt__text {
+    margin: 0;
+  }
+
+  .task-prompt__list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .task-panel[hidden] {
+    display: none;
+  }
+
+  /* Empty state */
+  .empty-grid {
+    margin-top: 16px;
+    min-height: 240px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background-color: var(--field);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 44px 24px 28px;
+    text-align: center;
+  }
+
+  .empty-grid__dim {
+    position: absolute;
+    top: 14px;
+    left: 36px;
+    right: 36px;
+  }
+
+  .empty-grid__tile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    border-radius: var(--radius-xl);
+    background-color: var(--pastel-blue);
+    color: var(--on-pastel);
+  }
+
+  .empty-grid__title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+
+  /* Model results grid */
+  .results-grid {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .result-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background-color: var(--panel);
+    overflow: hidden;
+  }
+
+  .result-card.is-fullscreen {
+    position: fixed;
+    inset: 16px;
+    z-index: 120;
+    border-color: var(--line-control);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .result-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    padding: 9px 12px 9px 14px;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--panel);
+    flex-shrink: 0;
+  }
+
+  .result-card__id {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .result-card__model {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .result-card__effort {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--field);
+    color: var(--ink-muted);
+  }
+
+  .result-card__controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .result-card__fs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background-color: var(--panel);
+    color: var(--ink-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .result-card__fs-btn:hover {
+    background-color: var(--hover);
+    border-color: var(--line-control);
+    color: var(--ink);
+  }
+
+  .fs-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .fs-icon--close {
+    display: none;
+  }
+
+  .result-card.is-fullscreen .fs-icon--expand {
+    display: none;
+  }
+
+  .result-card.is-fullscreen .fs-icon--close {
+    display: inline-flex;
+  }
+
+  .result-card__body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Renders pane */
+  .renders-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Keeps its space under the 3D view, so switching between them moves nothing. */
+  .renders-pane[hidden] {
+    visibility: hidden;
+  }
+
+  .renders-stage {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: linear-gradient(#e7ecf1, #cbd0d6);
+    overflow: hidden;
+  }
+
+  .result-card.is-fullscreen .renders-stage {
+    flex: 1;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+
+  .renders-stage__img {
+    width: auto;
+    max-width: 100%;
+    height: 100%;
+    aspect-ratio: 4 / 3;
+    margin-inline: auto;
+    object-fit: contain;
+    /* The image has its own background, whose edge shows against the stage's where the stage is wider. */
+    mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+    cursor: zoom-in;
+  }
+
+  .result-card.is-fullscreen .renders-stage__img {
+    cursor: default;
+  }
+
+  .renders-stage__loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--ink-muted);
+  }
+
+  .renders-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--panel) 92%, transparent);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast);
+  }
+
+  .result-card.is-fullscreen .renders-nav {
+    display: inline-flex;
+  }
+
+  .renders-nav:hover {
+    background-color: var(--panel);
+    border-color: var(--line-control);
+  }
+
+  .renders-nav--prev {
+    left: 10px;
+  }
+
+  .renders-nav--prev :global(svg) {
+    transform: rotate(90deg);
+  }
+
+  .renders-nav--next {
+    right: 10px;
+  }
+
+  .renders-nav--next :global(svg) {
+    transform: rotate(-90deg);
+  }
+
+  .renders-stage__badge {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 8px;
+    border: 1px solid color-mix(in srgb, var(--line-control) 35%, transparent);
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in srgb, var(--panel) 88%, transparent);
+    color: var(--ink);
+    pointer-events: none;
+  }
+
+  .renders-strip {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    background-color: var(--panel);
+    flex-shrink: 0;
+  }
+
+  .render-thumb {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 4px;
+    border: 0;
+    background-color: var(--panel);
+    cursor: pointer;
+    transition: background-color var(--transition-fast);
+  }
+
+  .render-thumb + .render-thumb {
+    border-left: 1px solid var(--line);
+  }
+
+  .render-thumb:hover {
+    background-color: var(--hover);
+  }
+
+  .render-thumb.is-active {
+    background-color: var(--accent-soft);
+  }
+
+  .render-thumb.is-active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--accent-ink);
+  }
+
+  .render-thumb:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    z-index: 1;
+  }
+
+  .render-thumb__frame {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 3px;
+    background-color: var(--canvas);
+    overflow: hidden;
+  }
+
+  .render-thumb__frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .render-thumb__name {
+    display: none;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .result-card.is-fullscreen .renders-strip {
+    max-width: 960px;
+    width: 100%;
+    margin-inline: auto;
+    border-inline: 1px solid var(--line);
+  }
+
+  .result-card.is-fullscreen .render-thumb {
+    padding: 6px 6px 5px;
+  }
+
+  .result-card.is-fullscreen .render-thumb__name {
+    display: block;
+  }
+
+  .result-card.is-fullscreen .render-thumb.is-active .render-thumb__name {
+    color: var(--ink);
+  }
+
+  /* 3D Viewer pane */
+  .viewer-pane {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .viewer-pane[hidden] {
+    display: none;
+  }
+
+  .viewer-mount {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+    background: linear-gradient(#e7ecf1, #cbd0d6);
+  }
+
+  .viewer-mount :global(.eval-viewer__canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .viewer-mount :global(.eval-viewer__canvas:active) {
+    cursor: grabbing;
+  }
+
+  .viewer-mount :global(.eval-viewer__status) {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--ink-muted);
+  }
+
+  .viewer-mount :global(.eval-viewer__error),
+  .renders-stage :global(.eval-viewer__error) {
+    color: var(--danger);
+  }
+
+  :global(.eval-viewer__spinner) {
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--line-control);
+    border-top-color: var(--accent-ink);
+    border-radius: 50%;
+    animation: eval-spin 700ms linear infinite;
+  }
+
+  @keyframes eval-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .viewer-mount :global(.eval-viewer__tools) {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 10;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background-color: var(--panel);
+    max-width: calc(100% - 20px);
+    flex-wrap: wrap;
+  }
+
+  .viewer-mount :global(.eval-viewer__divider) {
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    background-color: var(--line);
+  }
+
+  .viewer-mount :global(.eval-viewer__tool) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--ink-muted);
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .viewer-mount :global(.eval-viewer__tool--icon) {
+    width: 26px;
+    padding: 0;
+  }
+
+  .viewer-mount :global(.eval-viewer__tool:hover) {
+    background-color: var(--hover);
+    color: var(--ink);
+  }
+
+  .viewer-mount :global(.eval-viewer__tool.is-active) {
+    border-color: var(--accent-ink);
+    background-color: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  .viewer-mount :global(.eval-viewer__gizmo) {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 10;
+    overflow: visible;
+  }
+
+  .viewer-mount :global(.eval-viewer__gizmo-axis) {
+    cursor: pointer;
+    outline: none;
+  }
+
+  .viewer-mount :global(.eval-viewer__gizmo-axis:hover rect),
+  .viewer-mount :global(.eval-viewer__gizmo-axis:focus-visible rect) {
+    stroke: var(--ink);
+  }
+
+  .viewer-mount :global(.eval-viewer__gizmo-label) {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .viewer-mount :global(.eval-rig-panel) {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 12;
+    width: 232px;
+    max-height: calc(100% - 96px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background-color: var(--panel);
+    box-shadow: var(--shadow-popover);
+    overflow: hidden;
+  }
+
+  .result-card.is-fullscreen .viewer-mount :global(.eval-rig-panel) {
+    width: 264px;
+  }
+
+  .viewer-mount :global(.eval-rig-panel[hidden]) {
+    display: none;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__title) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .viewer-mount :global(.eval-rig-panel__count) {
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__reset) {
+    height: 22px;
+    padding: 0 7px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-sm);
+    background-color: var(--panel);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__reset:hover) {
+    background-color: var(--hover);
+  }
+
+  .viewer-mount :global(.eval-rig-panel__list) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__row) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 10px;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__row + .eval-rig-panel__row) {
+    border-top: 1px solid var(--line);
+  }
+
+  .viewer-mount :global(.eval-rig-panel__row--inline) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__row-meta) {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__name) {
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__kind) {
+    color: var(--ink-faint);
+    flex-shrink: 0;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__val) {
+    margin-left: auto;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__slider) {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--accent-ink);
+    cursor: pointer;
+  }
+
+  .viewer-mount :global(.eval-rig-panel__select) {
+    height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-sm);
+    background-color: var(--panel);
+    color: var(--ink);
+    font-size: 12px;
+  }
+
+  /* Card footer */
+  .result-card__meta {
+    display: flex;
+    align-items: center;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    border-top: 1px solid var(--line);
+    background-color: var(--field);
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+
+  .result-card__tokens {
+    margin-left: auto;
+    color: var(--ink-muted);
+  }
+
+  /* Evaluation setup section */
+  .eval-setup {
+    margin-top: clamp(24px, 3vw, 32px);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background-color: var(--panel);
+    overflow: hidden;
+  }
+
+  .eval-setup__head {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    background-color: var(--field);
+  }
+
+  .eval-setup__title {
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .eval-setup__body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 16px;
+    font-size: 13.5px;
+    line-height: 1.58;
+    color: var(--ink-muted);
+  }
+
+  .eval-setup__body p {
+    margin: 0;
+  }
+
+  /* Fullscreen backdrop */
+  .evals-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background-color: color-mix(in srgb, var(--ink) 52%, transparent);
+    backdrop-filter: blur(2px);
+  }
+
+  .evals-backdrop[hidden] {
+    display: none;
+  }
+
+  /* Reference lightbox dialog */
+  .ref-dialog {
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-xl);
+    background-color: var(--panel);
+    box-shadow: var(--shadow-popover);
+    max-width: min(92vw, 1080px);
+    max-height: 90dvh;
+    overflow: hidden;
+  }
+
+  .ref-dialog::backdrop {
+    background-color: color-mix(in srgb, var(--ink) 56%, transparent);
+    backdrop-filter: blur(2px);
+  }
+
+  .ref-dialog__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-muted);
+  }
+
+  .ref-dialog__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background-color: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .ref-dialog__close:hover {
+    background-color: var(--hover);
+  }
+
+  .ref-dialog__stage {
+    padding: 12px;
+    background-color: var(--canvas);
+  }
+
+  .ref-dialog__stage img {
+    max-width: 100%;
+    max-height: calc(90dvh - 80px);
+    width: auto;
+    height: auto;
+    margin-inline: auto;
+    border-radius: var(--radius-md);
+  }
+
+  /* Side by side, the results take the whole width of the window, and the rest stays in line with the header. */
+  @media (min-width: 921px) {
+    .evals-page > .container {
+      max-width: none;
+    }
+
+    .evals-page > .container > :not(.task-panel) {
+      max-width: var(--container-max);
+      margin-inline: auto;
+    }
+
+    /* Keeps a whole card in the window under the tabs, unless that would leave the model too small. The thumbnails
+       below it get taller with the window's width. */
+    .result-card:not(.is-fullscreen) .renders-stage {
+      max-height: max(460px, 100dvh - 360px - 4.7vw);
+    }
+  }
+
+  @media (max-width: 920px) {
+    .results-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .task-prompt {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .task-params {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .task-params__item + .task-params__item {
+      border-left: 0;
+      border-top: 1px solid var(--line);
+    }
+  }
+
+  @media (max-width: 820px) {
+    .task-tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .task-tabs .task-tab:nth-child(odd) {
+      border-left: 0;
+    }
+
+    .task-tab:nth-child(n + 3) {
+      border-top: 1px solid var(--line);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .result-card.is-fullscreen {
+      inset: 0;
+      border: 0;
+      border-radius: 0;
+    }
+
+    .renders-strip {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .render-thumb:nth-child(5) {
+      border-left: 0;
+    }
+
+    .render-thumb:nth-child(n + 5) {
+      border-top: 1px solid var(--line);
+    }
+
+    .result-card__tokens {
+      margin-left: 0;
+      width: 100%;
+    }
+
+    .viewer-mount :global(.eval-rig-panel) {
+      top: auto;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      width: auto;
+      max-height: 48%;
+    }
+
+    .viewer-mount :global(.eval-viewer__gizmo) {
+      display: none;
+    }
+  }
+</style>

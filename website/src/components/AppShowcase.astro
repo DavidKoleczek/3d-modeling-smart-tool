@@ -1,0 +1,327 @@
+---
+import { Image } from "astro:assets";
+import Icon, { type IconName } from "./Icon.astro";
+import shotBuilding from "../assets/screenshots/01-building.webp";
+import shotViewer from "../assets/screenshots/02-viewer.webp";
+import shotRenders from "../assets/screenshots/03-renders.webp";
+import shotNewModel from "../assets/screenshots/04-new-model.webp";
+
+const slides: ReadonlyArray<{
+  id: string;
+  label: string;
+  icon: IconName;
+  alt: string;
+  image: ImageMetadata;
+}> = [
+  {
+    id: "building",
+    label: "Live build",
+    icon: "rows",
+    alt: "3D Modeling app showing a fishing boat building live alongside the agent activity feed",
+    image: shotBuilding,
+  },
+  {
+    id: "viewer",
+    label: "3D viewer",
+    icon: "model",
+    alt: "3D Modeling app 3D viewport showing dimensions around a low-poly fishing boat",
+    image: shotViewer,
+  },
+  {
+    id: "renders",
+    label: "Renders",
+    icon: "image",
+    alt: "3D Modeling app renders tab showing a filmstrip of studio renders of a hermit crab",
+    image: shotRenders,
+  },
+  {
+    id: "new-model",
+    label: "New model",
+    icon: "add",
+    alt: "3D Modeling app New model dialog with prompt field, model selector, and references drop zone",
+    image: shotNewModel,
+  },
+];
+---
+
+<section class="band band--pastel app-band" aria-labelledby="app-band-title">
+  <div class="container app-band__grid">
+    <div class="app-band__copy">
+      <h2 id="app-band-title" class="app-band__title">
+        App for easy feedback and progress
+      </h2>
+      <p class="app-band__lead">
+        Watch your model take shape in real time and point at what to change. Runs in your browser,
+        inline as an MCP App, or from the Windows tray.
+      </p>
+    </div>
+
+    <div class="app-band__media">
+      <div
+        class="carousel"
+        data-carousel="app"
+        data-paused="false"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="3D Modeling app screenshots"
+      >
+        <div class="carousel__stage" data-carousel-stage>
+          {
+            slides.map((slide, index) => (
+              <figure
+                class:list={["carousel__slide", index === 0 && "is-active"]}
+                data-carousel-slide={index}
+                aria-hidden={index === 0 ? "false" : "true"}
+              >
+                <Image
+                  src={slide.image}
+                  alt={slide.alt}
+                  width={1280}
+                  height={800}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                />
+              </figure>
+            ))
+          }
+        </div>
+
+        <div class="carousel__tabs" role="tablist" aria-label="App views">
+          {
+            slides.map((slide, index) => (
+              <button
+                type="button"
+                role="tab"
+                class:list={["carousel__tab", index === 0 && "is-active"]}
+                aria-selected={index === 0 ? "true" : "false"}
+                data-carousel-tab={index}
+              >
+                <span class="carousel__progress" aria-hidden="true" data-carousel-progress></span>
+                <Icon name={slide.icon} size={14} />
+                <span>{slide.label}</span>
+              </button>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { startCarousel } from "../lib/carousel";
+
+  document.querySelectorAll<HTMLElement>("[data-carousel='app']").forEach(startCarousel);
+</script>
+
+<style>
+  .app-band {
+    --band-bg: var(--pastel-blue);
+    z-index: 1;
+    background-color: var(--pastel-blue);
+    padding-top: clamp(40px, 5.2vw, 74px);
+    padding-bottom: calc(clamp(40px, 5.2vw, 74px) + var(--radius-band));
+  }
+
+  .app-band__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.76fr);
+    gap: clamp(28px, 4vw, 56px);
+    align-items: center;
+  }
+
+  .app-band__media {
+    order: 1;
+  }
+
+  .app-band__copy {
+    order: 2;
+    max-width: 440px;
+  }
+
+  .app-band__title {
+    margin: 0;
+    font-size: clamp(1.875rem, 3vw, 2.5rem);
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--on-pastel);
+  }
+
+  .app-band__lead {
+    margin: 14px 0 0;
+    font-size: clamp(0.975rem, 1.15vw, 1.0625rem);
+    line-height: 1.55;
+    color: var(--on-pastel);
+  }
+
+  .carousel {
+    border: 1px solid color-mix(in srgb, var(--on-pastel) 15%, transparent);
+    border-radius: var(--radius-xl);
+    background-color: var(--panel);
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  .carousel__stage {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background-color: var(--canvas);
+    overflow: hidden;
+  }
+
+  .carousel__slide {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease-out;
+  }
+
+  .carousel__slide.is-active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .carousel__slide img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .carousel__tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    background-color: var(--panel);
+  }
+
+  .carousel__tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 10px;
+    border: 0;
+    background-color: var(--panel);
+    color: var(--ink-muted);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .carousel__tab + .carousel__tab {
+    border-left: 1px solid var(--line);
+  }
+
+  .carousel__tab:hover {
+    background-color: var(--hover);
+    color: var(--ink);
+  }
+
+  .carousel__tab.is-active {
+    background-color: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  .carousel__tab.is-active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: color-mix(in srgb, var(--accent-ink) 20%, transparent);
+    pointer-events: none;
+  }
+
+  .carousel__tab:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    z-index: 1;
+  }
+
+  .carousel__progress {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--accent-ink);
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .carousel__tab.is-active .carousel__progress {
+    opacity: 1;
+    animation: carousel-fill 6000ms linear forwards;
+  }
+
+  .carousel[data-paused="true"] .carousel__tab.is-active .carousel__progress {
+    animation-play-state: paused;
+  }
+
+  @keyframes carousel-fill {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .carousel__tab.is-active::before {
+      background-color: var(--accent-ink);
+    }
+
+    .carousel__progress {
+      display: none;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .app-band__grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+
+    .app-band__copy {
+      order: 1;
+      max-width: 560px;
+    }
+
+    .app-band__media {
+      order: 2;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .carousel__tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .carousel__tab {
+      height: 38px;
+      padding: 0 8px;
+    }
+
+    .carousel__tab:nth-child(3) {
+      border-left: 0;
+    }
+
+    .carousel__tab:nth-child(n + 3) {
+      border-top: 1px solid var(--line);
+    }
+  }
+</style>

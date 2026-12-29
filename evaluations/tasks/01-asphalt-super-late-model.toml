@@ -1,0 +1,36 @@
+title = "Asphalt super late model"
+name = "asphalt-super-late-model"
+timeout_seconds = 7200
+
+[budgets]
+max_triangles = 100000
+max_draw_calls = "none"
+screen_size = "none"
+
+[[calls]]
+mode = "shape"
+prompt = """
+Create a realistic asphalt super late model. Model the whole car at real size, including the interior and the window net on the driver's side.
+"""
+
+[[calls]]
+mode = "rig"
+prompt = """
+Rig the wheels, steering, suspension, and window net so they can be animated.
+
+- Front and rear suspension
+- Wheels: all four spin.
+- Window net: it drops open from the top, hanging by its bottom edge outside the door.
+"""
+
+[[calls]]
+mode = "color"
+prompt = """
+Color the car with a sponsorship of yourself.
+"""
+
+[[calls]]
+mode = "detail"
+prompt = """
+Add realistic surface detail. It should look like a car partway through a race night, but not wrecked
+"""

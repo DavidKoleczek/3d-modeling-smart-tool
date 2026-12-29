@@ -1,0 +1,381 @@
+---
+import Icon from "./Icon.astro";
+import { withBase } from "../lib/site";
+import { formatCount, formatDuration, formatTokens, loadEvalTasks } from "../lib/evals";
+
+const tasks = loadEvalTasks().filter((task) => task.runs.length > 0);
+---
+
+<section class="band band--pastel band--overlap evals-band" aria-labelledby="evals-band-title">
+  <div class="container evals-band__grid">
+    <div class="evals-band__copy">
+      <h2 id="evals-band-title" class="evals-band__title">
+        Optimized for your coding agent
+      </h2>
+      <div class="evals-band__actions">
+        <a class="btn btn--ink" href={withBase("evals/")}>
+          <span>View evaluations</span>
+          <Icon name="arrow-right" size={14} />
+        </a>
+      </div>
+    </div>
+
+    <div class="evals-band__media">
+      <div
+        class="eval-board"
+        data-carousel="evals"
+        data-paused="false"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Evaluation results"
+      >
+        <div class="eval-board__tabs" role="tablist" aria-label="Evaluation tasks">
+          {
+            tasks.map((task, index) => (
+              <button
+                type="button"
+                role="tab"
+                class:list={["eval-board__tab", index === 0 && "is-active"]}
+                aria-selected={index === 0 ? "true" : "false"}
+                aria-controls={`eval-board-panel-${task.id}`}
+                id={`eval-board-tab-${task.id}`}
+                data-carousel-tab={index}
+              >
+                <span class="eval-board__progress" aria-hidden="true" data-carousel-progress></span>
+                <span>{task.title}</span>
+              </button>
+            ))
+          }
+        </div>
+
+        <div class="eval-board__stage" data-carousel-stage>
+          {
+            tasks.map((task, index) => (
+              <div
+                class:list={["eval-board__panel", index === 0 && "is-active"]}
+                role="tabpanel"
+                id={`eval-board-panel-${task.id}`}
+                aria-labelledby={`eval-board-tab-${task.id}`}
+                data-carousel-slide={index}
+                aria-hidden={index === 0 ? "false" : "true"}
+              >
+                {task.runs.map((run) => (
+                  <a class="model-card" href={withBase(`evals/?task=${task.id}`)}>
+                    <header class="model-card__head">
+                      <h3 class="model-card__name">{run.label}</h3>
+                      <span class="mono-annotation model-card__effort">{run.reasoningEffort}</span>
+                    </header>
+
+                    <div class="model-card__stage">
+                      {run.renders && (
+                        <img
+                          src={run.renders[0].src}
+                          alt={`${task.title} by ${run.label} ${run.reasoningEffort}`}
+                          width={1280}
+                          height={960}
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      )}
+                    </div>
+
+                    <footer class="model-card__meta">
+                      <span class="mono-value">{formatCount(run.triangles)} tris</span>
+                      <span class="mono-value">{formatDuration(run.totalSeconds)}</span>
+                      {run.inputTokens !== null && run.outputTokens !== null && (
+                        <span class="mono-annotation model-card__tokens">
+                          {formatTokens(run.inputTokens)} in tokens ·{" "}
+                          {formatTokens(run.outputTokens)} out tokens
+                        </span>
+                      )}
+                    </footer>
+                  </a>
+                ))}
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { startCarousel } from "../lib/carousel";
+
+  document.querySelectorAll<HTMLElement>("[data-carousel='evals']").forEach(startCarousel);
+</script>
+
+<style>
+  .evals-band {
+    --band-bg: var(--pastel-butter);
+    z-index: 2;
+    background-color: var(--pastel-butter);
+    padding-top: clamp(40px, 5.2vw, 74px);
+    padding-bottom: calc(clamp(40px, 5.2vw, 74px) + var(--radius-band));
+  }
+
+  .evals-band__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr);
+    gap: clamp(28px, 4vw, 56px);
+    align-items: center;
+  }
+
+  .evals-band__copy {
+    max-width: 440px;
+  }
+
+  .evals-band__title {
+    margin: 0;
+    font-size: clamp(1.875rem, 3vw, 2.5rem);
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    color: var(--on-pastel);
+  }
+
+  .evals-band__actions {
+    margin-top: 22px;
+  }
+
+  .eval-board {
+    border: 1px solid color-mix(in srgb, var(--on-pastel) 15%, transparent);
+    border-radius: var(--radius-xl);
+    background-color: var(--panel);
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  .eval-board__tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line-control);
+  }
+
+  .eval-board__tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 9px 12px;
+    border: 0;
+    background-color: var(--panel);
+    color: var(--ink-muted);
+    font-size: 13px;
+    line-height: 1.28;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .eval-board__tab + .eval-board__tab {
+    border-left: 1px solid var(--line);
+  }
+
+  .eval-board__tab:hover {
+    background-color: var(--hover);
+    color: var(--ink);
+  }
+
+  .eval-board__tab.is-active {
+    background-color: var(--accent-soft);
+    color: var(--ink);
+  }
+
+  .eval-board__tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background-color: color-mix(in srgb, var(--accent-ink) 20%, transparent);
+    pointer-events: none;
+  }
+
+  .eval-board__tab:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    z-index: 1;
+  }
+
+  .eval-board__progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background-color: var(--accent-ink);
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .eval-board__tab.is-active .eval-board__progress {
+    opacity: 1;
+    animation: eval-board-fill 6000ms linear forwards;
+  }
+
+  .eval-board[data-paused="true"] .eval-board__tab.is-active .eval-board__progress {
+    animation-play-state: paused;
+  }
+
+  @keyframes eval-board-fill {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .eval-board__tab.is-active::after {
+      background-color: var(--accent-ink);
+    }
+
+    .eval-board__progress {
+      display: none;
+    }
+  }
+
+  .eval-board__stage {
+    display: grid;
+  }
+
+  /* All in one cell, so the board is as tall as the tallest and never changes height as it advances. */
+  .eval-board__panel {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 140ms ease-out;
+  }
+
+  .eval-board__panel.is-active {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .model-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* Over the card rather than a border, which would leave this half narrower and its render shorter. */
+  .model-card + .model-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background-color: var(--line-control);
+  }
+
+  .model-card:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+
+  .model-card__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .model-card__name {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .model-card__effort {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--radius-sm);
+    background-color: var(--field);
+    color: var(--ink-muted);
+  }
+
+  .model-card__stage {
+    aspect-ratio: 4 / 3;
+    background: linear-gradient(#e7ecf1, #cbd0d6);
+    overflow: hidden;
+  }
+
+  .model-card__stage img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .model-card__meta {
+    display: flex;
+    align-items: center;
+    gap: 4px 14px;
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    border-top: 1px solid var(--line);
+    background-color: var(--field);
+    color: var(--ink);
+  }
+
+  .model-card__tokens {
+    width: 100%;
+    color: var(--ink-muted);
+  }
+
+  @media (max-width: 960px) {
+    .evals-band__grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+
+    .evals-band__copy {
+      max-width: 560px;
+    }
+  }
+
+  @media (max-width: 620px) {
+    .eval-board__tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .eval-board__tabs .eval-board__tab:nth-child(odd) {
+      border-left: 0;
+    }
+
+    .eval-board__tab:nth-child(n + 3) {
+      border-top: 1px solid var(--line);
+    }
+
+    .eval-board__panel {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .model-card + .model-card::before {
+      bottom: auto;
+      width: 100%;
+      height: 1px;
+    }
+  }
+</style>

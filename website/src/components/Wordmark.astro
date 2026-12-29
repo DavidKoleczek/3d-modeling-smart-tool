@@ -1,0 +1,57 @@
+---
+import { SITE_NAME } from "../lib/site";
+
+interface Props {
+  id?: string;
+  size?: "sm" | "md" | "display";
+  as?: "span" | "h1";
+  class?: string;
+}
+
+const { id, size = "md", as = "span", class: className } = Astro.props;
+const Tag = as;
+---
+
+<Tag id={id} class:list={["wordmark", `wordmark--${size}`, className]}>
+  {SITE_NAME}<span class="wordmark__dot" aria-hidden="true"></span>
+</Tag>
+
+<style>
+  .wordmark {
+    display: inline-flex;
+    align-items: baseline;
+    margin: 0;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .wordmark--sm {
+    font-size: 16px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .wordmark--md {
+    font-size: 20px;
+    line-height: 1.1;
+    letter-spacing: -0.022em;
+  }
+
+  .wordmark--display {
+    font-size: clamp(2.5rem, 4.3vw, 3.625rem);
+    line-height: 1.04;
+    letter-spacing: -0.032em;
+  }
+
+  .wordmark__dot {
+    display: inline-block;
+    width: 0.25em;
+    height: 0.25em;
+    margin-left: 0.1em;
+    background-color: var(--accent);
+    border-radius: var(--radius-0);
+    flex-shrink: 0;
+  }
+</style>

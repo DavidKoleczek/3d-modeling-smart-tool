@@ -1,0 +1,137 @@
+---
+import Wordmark from "./Wordmark.astro";
+import { DOCS_URL, REPO_URL, withBase } from "../lib/site";
+
+interface Props {
+  active?: "home" | "evals";
+}
+
+const { active = "home" } = Astro.props;
+---
+
+<header class="site-header" data-site-header>
+  <div class="container site-header__inner">
+    <a class="site-header__brand" href={withBase("")} aria-label="3D Modeling home">
+      <Wordmark size="md" />
+    </a>
+
+    <nav class="site-header__nav" aria-label="Primary">
+      <a
+        class:list={["site-header__link", active === "evals" && "is-active"]}
+        href={withBase("evals/")}
+        aria-current={active === "evals" ? "page" : undefined}
+      >
+        Evals
+      </a>
+      <a
+        class="site-header__link"
+        href={DOCS_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Docs
+      </a>
+      <a
+        class="site-header__link"
+        href={REPO_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        GitHub
+      </a>
+    </nav>
+  </div>
+</header>
+
+<script>
+  const header = document.querySelector<HTMLElement>("[data-site-header]");
+  if (header) {
+    const sync = () => {
+      header.dataset.scrolled = window.scrollY > 8 ? "true" : "false";
+    };
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+  }
+</script>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background-color: var(--panel);
+    border-bottom: 1px solid transparent;
+    transition: border-color var(--transition-fast);
+  }
+
+  .site-header[data-scrolled="true"] {
+    border-bottom-color: var(--line);
+  }
+
+  .site-header__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 64px;
+  }
+
+  .site-header__brand {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 2px;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+  }
+
+  .site-header__nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .site-header__link {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-size: 16px;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: none;
+    transition:
+      background-color var(--transition-fast),
+      border-color var(--transition-fast),
+      color var(--transition-fast);
+  }
+
+  .site-header__link:hover {
+    background-color: var(--hover);
+  }
+
+  .site-header__link.is-active {
+    background-color: var(--accent-soft);
+    border-color: var(--accent-ink);
+    color: var(--ink);
+  }
+
+  @media (max-width: 640px) {
+    .site-header__inner {
+      height: 54px;
+      gap: 10px;
+    }
+
+    .site-header__nav {
+      gap: 2px;
+    }
+
+    .site-header__link {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 13px;
+    }
+  }
+</style>
