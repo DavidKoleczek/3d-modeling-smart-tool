@@ -145,7 +145,7 @@ pnpm --dir site/website build
 pnpm --dir site/website preview
 ```
 
-Publish by running the Website workflow on `main` from the GitHub Actions tab (with Pages source set to GitHub Actions). It checks out the `website` branch into `site/` and deploys `site/website/dist/`.
+Pushing to the `website` branch builds and deploys `website/dist/` via `site/.github/workflows/website.yml` (with GitHub Pages source set to GitHub Actions and `website` allowed in the `github-pages` environment). The workflow can also be triggered manually from the GitHub Actions tab.
 
 ### Evaluations
 
