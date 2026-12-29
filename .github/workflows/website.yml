@@ -1,0 +1,68 @@
+name: Website
+
+on:
+  push:
+    branches:
+      - website
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    if: github.ref == 'refs/heads/website'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: _pnpm
+          sparse-checkout: .github/pnpm
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # The same pnpm the release workflow installs.
+      - name: Install pnpm
+        run: |
+          npm ci --prefix _pnpm/.github/pnpm --ignore-scripts --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/_pnpm/.github/pnpm/node_modules/@pnpm/exe.linux-x64" >> "$GITHUB_PATH"
+
+      - name: Build
+        env:
+          PUBLIC_GOATCOUNTER_CODE: ${{ vars.PUBLIC_GOATCOUNTER_CODE }}
+        run: |
+          pnpm --dir website install --frozen-lockfile
+          pnpm --dir website build
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: website/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # To deploy to Pages.
+      id-token: write # To verify the deployment comes from this workflow.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
