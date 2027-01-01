@@ -5,7 +5,7 @@ description: >-
   `modeling_3d.lib`. Triggers on "modeling-3d".
 license: MIT
 metadata:
-  version: "0.8.1"
+  version: "0.8.2"
 ---
 
 # Using modeling-3d

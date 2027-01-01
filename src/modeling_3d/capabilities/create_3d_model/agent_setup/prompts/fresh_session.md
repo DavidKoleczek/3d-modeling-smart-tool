@@ -26,6 +26,23 @@ Run every Python script through `uv run --script` with inline dependencies: `pyt
 
 After each build, render the exported model.glb, look at the renders, and fix what does not match the request.
 
+Render with Cycles, and use a supported GPU when one is available by running this after `read_factory_settings` (fall back to the CPU if GPU rendering fails):
+
+```python
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+prefs = bpy.context.preferences.addons["cycles"].preferences
+for kind in ("OPTIX", "CUDA", "METAL"):
+    devices = prefs.get_devices_for_type(kind)
+    if any(d.type == kind for d in devices):
+        prefs.compute_device_type = kind
+        for d in devices:
+            d.use = d.type == kind
+        scene.cycles.device = "GPU"
+        scene.cycles.denoising_use_gpu = True
+        break
+```
+
 Check the model with the check-3d-model skill after you build it and before you finish, passing `--name {name} --workspace {workspace}`. It provides some handy information that you can use to optimize the model.
 
 {references}{existing}

@@ -87,6 +87,8 @@ async def test_a_new_model_is_built_and_recorded_in_its_own_directory(working_di
     assert template("rig.md").strip() not in request.prompt
     assert constants.EXISTING not in request.prompt
     assert f"- At most {DEFAULT_MAX_TRIANGLES} triangles." in request.prompt
+    assert 'for kind in ("OPTIX", "CUDA", "METAL"):' in request.prompt
+    assert "scene.cycles.denoising_use_gpu = True" in request.prompt
     record = record_of(directory)
     assert (record.tool, record.name) == ("modeling-3d", "bear")
     assert "runs" not in json.loads((directory / "model.json").read_text(encoding="utf-8"))
